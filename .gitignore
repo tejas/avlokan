@@ -6,6 +6,7 @@
 # The recordings themselves. Hundreds of gigabytes; the originals belong on
 # the drive, not in a repository.
 /originals/
+/originals
 /inbox/
 /work/
 
@@ -42,3 +43,22 @@ __pycache__/
 
 # Downloaded model weights.
 /.hf-cache/
+/.hf-cache
+
+# The processing app keeps its own history here; see app-git.sh.
+/.git-app/
+/app-git.sh
+
+# macOS metadata copies on the ExFAT drive.
+._*
+
+# The processing app's working data and the machine's notes: used by
+# avlokan_app, not by the site, and this repository is public.
+/avlokan/caption_edits/
+/avlokan/music/
+/avlokan/keyterms.json
+/avlokan/images/icon-mark.png
+/avlokan/settings*.json
+/requirements-*.txt
+/CLAUDE.md
+/SITE-HANDOVER.md

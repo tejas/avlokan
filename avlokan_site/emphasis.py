@@ -110,7 +110,14 @@ def _note(text: str) -> str:
     text = text.strip().lstrip("-–—:,.… ").strip()
     if "(" not in text and "[" not in text:
         text = text.rstrip(")]}")
-    return text.strip() if _SUBSTANCE.search(text) else ""
+    text = text.strip()
+    # He quoted the word he was pointing at — `*Imp "vidhi"`, `*Imp-"Sadhani"`
+    # — and the page quotes the note itself, so keeping his marks too printed
+    # the word inside two sets of quotes. Only when they wrap the whole note:
+    # `Gyandasha,Depression` has punctuation in the middle that is his.
+    if len(text) > 1 and text[0] == text[-1] == '"':
+        text = text[1:-1].strip()
+    return text if _SUBSTANCE.search(text) else ""
 
 
 def read(value: str | None) -> Mark | None:
@@ -141,40 +148,21 @@ def read(value: str | None) -> Mark | None:
     return Mark(stars, word, _note(rest), raw)
 
 
-def place_names(rows: Iterable[dict]) -> set[str]:
-    """The place names this catalogue actually uses, folded for comparison.
+def split(value: str | None, known: Iterable[str] = ()) -> tuple[Mark | None, str]:
+    """Separate an emphasis mark from whatever else shares its column.
 
-    Read out of the catalogue rather than listed here, because the point is
-    not to know what a place is in general — it is to know what *he* recorded
-    as one. A row whose whole `place` is a mark contributes nothing; every
-    other non-empty `place` is, by his own use of the column, a place.
-
-    Used only to rescue a location that shares its column with a mark. Thirty
-    rows carry both, but in different columns — the mark in `remarks`, the
-    place in `place` — which needs no untangling. No row as it stands puts
-    both in `place`, so this currently changes nothing, and exists so that
-    `*Imp Bangalore`, if it is ever typed, does not lose Bangalore.
-    """
-    seen = set()
-    for row in rows:
-        value = (row.get("place") or "").strip()
-        if value and read(value) is None:
-            seen.add(value.casefold())
-    return seen
-
-
-def split(value: str | None, places: Iterable[str] = ()) -> tuple[Mark | None, str]:
-    """Separate an emphasis mark from a location sharing the same column.
-
-    Returns the mark and whatever location is left. What follows a mark
-    belongs to the mark — `Khas`, `Bhavarth`, `Prayog` say what it was about
-    the sitting that he wanted remembered — unless it is a name he records
-    elsewhere as a place, in which case it is a place and is returned as one.
+    Returns the mark and the rest of the column. What follows a mark belongs
+    to the mark — `Khas`, `Bhavarth`, `Prayog` say what it was about the
+    sitting that he wanted remembered — unless `known` recognises it as
+    something the column records in its own right, which is how `**Mahveer
+    Jayanti` comes out as a mark *and* the day it was. Pass
+    `readings.in_their_own_right()`; what is left is for the caller to
+    read, because only a hand-made list can say what it is.
     """
     mark = read(value)
     if mark is None:
         return None, (value or "").strip()
-    if mark.note and mark.note.casefold() in set(places):
+    if mark.note and mark.note.casefold() in set(known):
         return mark._replace(note=""), mark.note
     return mark, ""
 
@@ -186,14 +174,16 @@ def strongest(*marks: Mark | None) -> Mark | None:
 
 
 def main() -> None:
+    from . import readings
+
     rows = json.loads(CATALOGUE.read_text(encoding="utf-8"))
-    places = place_names(rows)
+    known = readings.in_their_own_right()
     marked = []
     for row in rows:
-        mark, place = split(row.get("place"), places)
+        mark, rest = split(row.get("place"), known)
         mark = strongest(mark, read(row.get("remarks")))
         if mark:
-            marked.append((row, mark, place))
+            marked.append((row, mark, rest))
 
     print(f"{len(marked)} of {len(rows)} sittings carry a mark he wrote\n")
     by_strength: dict[int, int] = {}
@@ -205,17 +195,17 @@ def main() -> None:
 
     print("\nevery distinct mark, and how it was read:")
     shown: dict[str, tuple[Mark, str]] = {}
-    for _, mark, place in marked:
-        shown.setdefault(mark.raw, (mark, place))
-    for raw, (mark, place) in sorted(shown.items(),
-                                     key=lambda kv: (-kv[1][0].rank[0], kv[0])):
+    for _, mark, rest in marked:
+        shown.setdefault(mark.raw, (mark, rest))
+    for raw, (mark, rest) in sorted(shown.items(),
+                                    key=lambda kv: (-kv[1][0].rank[0], kv[0])):
         bits = [f"{mark.stars}*"]
         if mark.word:
             bits.append(mark.word)
         if mark.note:
             bits.append(f"note={mark.note!r}")
-        if place:
-            bits.append(f"place={place!r}")
+        if rest:
+            bits.append(f"also={rest!r}")
         print(f"  {raw!r:<34} -> {'  '.join(bits)}")
 
 

@@ -31,6 +31,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from . import emphasis, readings
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "avlokan"
 OUTPUTS_DEFAULT = ROOT / "outputs"
@@ -270,10 +272,13 @@ def shell(title: str, body: str, *, depth: int = 0, description: str = "",
 <header class="masthead">
   <a class="wordmark" href="{up}index.html">{e(SITE_TITLE)}</a>
   <span class="tagline">{e(SITE_TAGLINE)}</span>
-  <a class="navlink" href="{up}book/index.html">The book</a>
-  <a class="navlink" href="{up}search.html">Search</a>
-  <a class="navlink" href="{up}photographs.html">Photographs</a>
-  <a class="navlink" href="{up}about.html">About</a>
+  <nav class="sitenav" aria-label="Sections">
+    <a class="navlink" href="{up}book/index.html">The book</a>
+    <a class="navlink" href="{up}marked.html">His marks</a>
+    <a class="navlink" href="{up}search.html">Search</a>
+    <a class="navlink" href="{up}photographs.html">Photographs</a>
+    <a class="navlink" href="{up}about.html">About</a>
+  </nav>
 </header>
 <main{room}>
 {crumbs(trail or [])}
@@ -321,6 +326,15 @@ ALIASES = {
     "Bhakti / Bhajan": "Bhakti",
     "Occasions": OTHER,
 }
+
+# What the free columns record for their own sake rather than as a note on
+# one of his emphasis marks. Only used to decide where a mark ends — see
+# `emphasis.split` and `readings.in_their_own_right`.
+IN_OWN_RIGHT: set[str] = set()
+
+# Values the readings file has never been shown, collected while the pages
+# are built and printed at the end. An unread value is never guessed at.
+UNREAD: Counter = Counter()
 
 
 def sittings(entry: dict[str, Any]) -> list[dict[str, Any]]:
@@ -386,13 +400,46 @@ def sittings(entry: dict[str, Any]) -> list[dict[str, Any]]:
 
         for i, (meta, pub, aud) in enumerate(rows):
             vid = meta.get("youtube_id") or ""
+            # `place` and `remarks` are one vocabulary with a mark mixed into
+            # it. Take the mark off each, then read what is left — the town,
+            # the day, the language, the passage, or what the sitting was
+            # about. Everything in `place` that was not a town used to be
+            # printed as one, and `remarks` was not printed at all.
+            #
+            # `meta["location"]` is not read the same way: it comes from the
+            # video catalogue, which has a location field of its own and puts
+            # nothing else in it.
+            marks, found = [], ""
+            notes: list[readings.Reading] = []
+            for column in readings.COLUMNS:
+                mark, rest = emphasis.split(aud.get(column), IN_OWN_RIGHT)
+                marks.append(mark)
+                # A word that only ever appears behind a mark never reaches
+                # the readings path, so without this the file could be missing
+                # a place — `**Ponnur` — and nothing would say so. Read for
+                # the report only: what the mark qualifies stays with the mark.
+                if mark and mark.note and not readings.read(mark.note).known:
+                    UNREAD[mark.note] += 1
+                note = readings.read(rest)
+                if note is None:
+                    continue
+                if not note.known:
+                    UNREAD[note.raw] += 1
+                if note.kind == "place" and not found:
+                    found = note.text
+                else:
+                    notes.append(note)
             out.append({
                 "date": date,
                 "scripture": name,
                 "part": i + 1,
                 "of": len(rows),
                 "reference": meta.get("reference") or aud.get("subject") or "",
-                "location": meta.get("location") or aud.get("place") or "",
+                "location": meta.get("location") or found,
+                # Everything the two columns said except the location, which
+                # has its own slot and must not be said twice.
+                "notes": notes,
+                "marked": emphasis.strongest(*marks),
                 "youtube_id": vid,
                 "published": pub,
                 "audio": aud,
@@ -605,8 +652,12 @@ def attach_jobs(all_sittings: list[dict[str, Any]],
         # evidence that the sitting happened, so give it a page rather than
         # dropping the transcript — it just has no video to point at.
         while len(slots) < len(queued):
+            # `marked` and `notes` are cleared along with the audio row they
+            # were read from. Copied from the sibling this is modelled on,
+            # they would put his emphasis, and a subject he gave another
+            # sitting, on a sitting no catalogue says anything about.
             extra = dict(slots[-1], part=len(slots) + 1, job=None, uncatalogued=True,
-                         published={}, audio={}, youtube_id="")
+                         published={}, audio={}, youtube_id="", marked=None, notes=[])
             slots.append(extra)
             created.append(extra)
         for s in slots:
@@ -829,18 +880,37 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
             f'<h1>{e(s.get("heading") or scripture)}</h1>',
             '<p class="meta">']
     line = [pretty_date(date)]
+    # The day itself, next to the date, because that is what it qualifies.
+    # The rest of the line describes the sitting; Guru Purnima describes 28
+    # July 1999.
+    notes = s.get("notes") or []
+    line.extend(e(n.text) for n in notes if n.kind == "occasion")
     if s["of"] > 1:
         line.append(f'sitting {s["part"]} of {s["of"]}')
     if reference:
         line.append(e(reference))
+    # A word in front of each, because the columns they came out of gave no
+    # clue which was which, and a bare `Nidra Tyag` standing where a town
+    # goes reads as a town. A citation needs no word — it is already `Bol
+    # 10` — and an occasion is next to the date, which is what it qualifies.
+    said = {"topic": "on {}", "language": "in {}", "audience": "for {}",
+            "note": "noted: {}", "unread": "noted: {}"}
+    line.extend(said[n.kind].format(e(n.text)) for n in notes if n.kind in said)
     if location:
-        line.append(e(location))
+        line.append(f"at {e(location)}")
     if pub.get("minutes"):
         line.append(f'{pub["minutes"]} minutes')
     # An undated recording contributes nothing to the first slot, and joining
     # an empty first piece would open the line with a stray separator.
     bits.append(" &middot; ".join(p for p in line if p))
     bits.append("</p>")
+
+    # What he himself thought of this sitting. It goes directly under the
+    # meta line because it is about the sitting rather than about the
+    # recording, and above everything else because it is the one judgement on
+    # this page that is his.
+    if s.get("marked"):
+        bits.append(marked_note(s["marked"], depth))
 
     # Where this sitting sits in its run, and how to get to the next one. He
     # taught a letter over several days, so the sitting after this one is
@@ -1130,7 +1200,47 @@ def mark(s: dict[str, Any]) -> str:
             f'</span>{label}</span>{extra}')
 
 
-REF_WORDS = ("Patrank", "Patra", "Gatha", "Bol", "Sloka", "Adhikar", "Question", "Q")
+# U+2731, a heavy asterisk. His mark was an asterisk and is shown as one; the
+# exact characters the written list holds are printed beside it unaltered.
+STAR = "&#10033;"
+
+
+def said_of_mark(m: emphasis.Mark) -> str:
+    """`He marked this sitting most important` — the mark as a sentence."""
+    return f"He marked this sitting {m.gloss}." if m.gloss else "He marked this sitting."
+
+
+def stars(m: emphasis.Mark) -> str:
+    """The mark small enough to sit in a table cell, with what it means said
+    in words for anyone who is not looking at it. Nine rows in the archive
+    carry the word with no asterisk at all — those show the word."""
+    seen = STAR * m.stars if m.stars else e(m.word or "marked")
+    return (f'<span class="stars" aria-hidden="true">{seen}</span>'
+            f'<span class="offscreen">{said_of_mark(m)}</span>')
+
+
+def marked_note(m: emphasis.Mark, depth: int = 1) -> str:
+    """His emphasis on one sitting, given its own line on that sitting's page.
+
+    Its own line and not the meta line: in the meta line it was read as the
+    location, because that is the slot it was printed in, and `**M.Imp
+    Bhavarth` looked like somewhere he had been.
+    """
+    hand = (f"{m.counted} beside it in his own list, as"
+            if m.stars else "Written beside it in his own list as")
+    return (f'<p class="marked" data-stars="{m.stars}">'
+            # Nothing at all where he wrote no asterisk, rather than an empty
+            # span that still takes its margin and opens the line indented.
+            + (f'<span class="stars" aria-hidden="true">{STAR * m.stars}</span>'
+               if m.stars else "")
+            + f'<strong>{said_of_mark(m)}</strong>'
+            + (f' <span class="about">{e(m.note)}</span>' if m.note else "")
+            + f'<span class="hand">{hand} <code>{e(m.raw)}</code> '
+              f'&middot; <a href="{"../" * depth}marked.html">Everything he marked</a>'
+              f'</span></p>')
+
+
+REF_WORDS =("Patrank", "Patra", "Gatha", "Bol", "Sloka", "Adhikar", "Question", "Q")
 
 # What a bare number means in each text. The audio list often records only
 # "Srimad Rajchandra 236", and in that text 236 is a letter — a patrank.
@@ -1161,8 +1271,13 @@ def reference_label(s: dict[str, Any]) -> str:
     "Shrimad Rajchandra Vachanamrut" again; it needs to say which letter.
     """
     words = "|".join(REF_WORDS)
+    # The place column carries the citation on three sittings — 8, 9 and 10
+    # April 2001, whose subject column says only "Dravyadrushti prakash" with
+    # no number. Read last, so a catalogue that names the passage properly
+    # always wins.
+    cited = " ".join(n.text for n in (s.get("notes") or []) if n.kind == "reference")
     for text in (s["published"].get("title") or "", s.get("reference") or "",
-                 s["audio"].get("subject") or ""):
+                 s["audio"].get("subject") or "", cited):
         hit = re.search(rf"\b({words})\b\.?\s*(\d{{1,4}})", text, re.I)
         if hit:
             word = hit.group(1).title()
@@ -1203,8 +1318,11 @@ def sitting_row(s: dict[str, Any], name: str) -> str:
         when += f' <span class="muted">&middot; {s["part"]} of {s["of"]}</span>'
     part = f'{s["part_no"]}' if s["part_no"] is not None else ""
     ref = shown_reference(s, name)
+    # Outside the link, so that reading down the run you can see which
+    # sittings he singled out without opening any of them.
+    his = f' {stars(s["marked"])}' if s.get("marked") else ""
     return (f'<tr><td class="pt">{e(part)}</td>'
-            f'<td><a href="../d/{sitting_slug(s)}.html">{when}</a></td>'
+            f'<td><a href="../d/{sitting_slug(s)}.html">{when}</a>{his}</td>'
             f'<td>{e(ref)}</td>'
             f'<td>{e(pub.get("minutes", "") and str(pub["minutes"]) + " min")}</td>'
             f'<td>{mark(s)}</td></tr>')
@@ -1341,6 +1459,75 @@ def text_page(name: str, group: list[dict[str, Any]]) -> str:
                  depth=1, trail=[("Avlokan", "../index.html"), (name, "")])
 
 
+def marked_page(all_sittings: list[dict[str, Any]]) -> str:
+    """Every sitting he marked, strongest first.
+
+    A reader who wants "the ones he thought mattered" has, until now, had no
+    way to ask: the marks were in the written list, and where the site showed
+    them at all it showed them as places. They are worth a page of their own
+    — they are the only ranking of these 1,229 sittings by anyone who was in
+    the room.
+    """
+    marked = [s for s in all_sittings if s.get("marked")]
+    marked.sort(key=lambda s: (not s["date"], s["date"], s["part"]))
+
+    bands: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for s in marked:
+        bands[s["marked"].stars].append(s)
+
+    sections = []
+    for count in sorted(bands, reverse=True):
+        here = bands[count]
+        # The nine rows with no asterisk are not a weaker mark than one
+        # asterisk; they are a mark whose asterisks the scan did not keep, or
+        # that he wrote as the word alone. Said, rather than implied by
+        # putting them at the bottom of a ranking.
+        title = (f'{emphasis.Mark(count, "", "", "").counted}'
+                 if count else "The word alone, no asterisk")
+        note = ("" if count else
+                " &mdash; either he wrote no asterisk, or the scan did not keep it")
+        rows = []
+        for s in here:
+            m = s["marked"]
+            when = pretty_date(s["date"]) or e(s.get("heading") or "")
+            # No column for the word he added — `Khas`, `Mool Sadhan` — because
+            # the last column already holds it. It is part of the mark, and
+            # lifting it out would print it twice and squeeze every other
+            # column to do it.
+            rows.append(
+                f'<tr><td>{STAR * count if count else e(m.word or "")}</td>'
+                f'<td><a href="d/{sitting_slug(s)}.html">{when}</a></td>'
+                f'<td>{e(s["scripture"])}</td>'
+                f'<td>{e(reference_label(s))}</td>'
+                f'<td><code>{e(m.raw)}</code></td></tr>')
+        sections.append(
+            f'<section><h2>{title} <span class="muted">&middot; {len(here)} '
+            f'{"sitting" if len(here) == 1 else "sittings"}{note}</span></h2>'
+            '<table class="listing marks"><thead><tr><th>Mark</th><th>Date</th>'
+            '<th>Text</th><th>Reference</th><th>As he wrote it</th>'
+            '</tr></thead><tbody>' + "".join(rows) + '</tbody></table></section>')
+
+    body = (
+        '<h1>The sittings he marked</h1>'
+        '<p class="lede">Beside some rows of his own written list, Shri '
+        'Devchand bhai Shah wrote a mark: asterisks, and usually the word '
+        '<em>Imp</em>, <em>M.Imp</em> for most important or <em>V.Imp</em> '
+        'for very important. Sometimes he added what it was he wanted '
+        'remembered &mdash; <em>Khas</em>, special; <em>Bhavarth</em>, the '
+        'meaning.</p>'
+        '<p>It is the only ranking of these sittings by anyone who was there, '
+        'and he was counting: more asterisks, more weight. The marks below '
+        'are reproduced exactly as the list holds them, spelling and scanning '
+        'damage included.</p>'
+        f'<p class="meta">{len(marked)} of {len(all_sittings)} sittings carry '
+        f'a mark</p>'
+        + "".join(sections))
+    return shell(f"The sittings he marked — {SITE_TITLE}", body, depth=0,
+                 description="The discourses Shri Devchand bhai Shah marked "
+                             "important in his own written list.",
+                 trail=[("Avlokan", "index.html"), ("His marks", "")])
+
+
 def index_page(groups: dict[str, list[dict[str, Any]]]) -> str:
     total = sum(len(v) for v in groups.values())
     done = sum(1 for v in groups.values() for s in v if s["job"])
@@ -1459,7 +1646,8 @@ def search_index(all_sittings: list[dict[str, Any]], out_dir: Path) -> dict[str,
     meta = []
     for s in sorted(all_sittings, key=lambda x: x["date"]):
         state, _ = availability(s)
-        meta.append({
+        m = s.get("marked")
+        row = {
             "d": s["date"],
             "t": s["scripture"],
             "r": reference_label(s) or "",
@@ -1467,7 +1655,31 @@ def search_index(all_sittings: list[dict[str, Any]], out_dir: Path) -> dict[str,
             "u": sitting_slug(s),
             "a": state,
             "x": 1 if s["job"] else 0,
-        })
+        }
+        # Only on the 203 sittings that carry one, so the index a first-time
+        # reader downloads does not grow by a field per sitting to say "no".
+        # `k` is what makes them searchable: typing "marked", "important" or
+        # "khas" has to reach them, and none of those words is anywhere else
+        # in the row.
+        if m:
+            if m.stars:
+                row["m"] = m.stars
+            row["k"] = " ".join(p for p in ("marked", m.gloss, m.note, m.raw) if p)
+        # What the written list says the sitting was about, or what day it
+        # was. Nothing else in the row carries it, so `nidra tyag` and `guru
+        # purnima` would find nothing without this.
+        told = [n for n in (s.get("notes") or []) if n.kind != "reference"]
+        if told:
+            row["p"] = "; ".join(n.text for n in told)
+            # Searched but not shown. Where the printed form is a folding of
+            # what the list holds — `Svacchand` for `Svachand`, `Mahavir
+            # Jayanti` for three spellings of it — the recorded spelling has
+            # to keep finding the sitting, or folding a word makes it
+            # unreachable to the one reader most likely to type it.
+            was = [n.raw for n in told if n.raw != n.text]
+            if was:
+                row["w"] = " ".join(was)
+        meta.append(row)
     book = []
     for item in read_json(CONFIG / "book.json", []):
         book.append({"n": item["n"], "g": item["gujarati"],
@@ -1858,6 +2070,7 @@ CSS = """/* ====================================================================
   --c-unpublished:#b07d2b;  /* recorded, not published  */
   --c-missing:#b0b0a8;      /* no recording at all      */
   --c-offsite:#6b6b64;      /* published, but only YouTube will play it */
+  --c-hand:#8a6a2f;         /* his own emphasis marks, in his written list */
 
   /* type */
   --font-body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
@@ -1915,8 +2128,11 @@ h2{font-size:var(--size-lg);margin:var(--s-6) 0 var(--s-2)}
  padding:var(--s-4);border-bottom:var(--border);max-width:var(--measure);margin:0 auto}
 .wordmark{font-weight:var(--weight-bold);letter-spacing:var(--track-caps);
  text-transform:uppercase;text-decoration:none;color:var(--c-ink)}
-.navlink{margin-left:auto;font-size:var(--size-sm)}
-.navlink+.navlink{margin-left:var(--s-3)}
+/* The sections wrap as a group. Laid out as loose children of the masthead
+   they wrapped one at a time, and the fifth section — the marked sittings —
+   was enough to push `About` onto a line of its own. */
+.sitenav{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-3)}
+.navlink{font-size:var(--size-sm)}
 .crumbs{margin:var(--s-3) 0 var(--s-1);font-size:var(--size-sm)}
 .crumbs ol{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s-1);margin:0;padding:0}
 .crumbs li+li::before{content:"/";color:var(--c-line);margin-right:var(--s-1)}
@@ -2049,6 +2265,36 @@ nav.jump .yr{color:var(--c-muted);font-size:var(--size-xs)}
 .mark-missing .dot{background:var(--c-missing)}
 .mark-offsite .dot{background:var(--c-offsite)}
 .mark-missing{color:var(--c-muted)}
+
+/* ---------- his own emphasis marks ----------
+   Quiet on purpose. The mark is his judgement of the sitting, not the
+   archive's, and it should read as something written in a margin rather than
+   as a rating badge the site has awarded. --c-hand is 4.8:1 on the page, so
+   the asterisks are legible as text and not only as colour; the strength is
+   also said in words, in .hand and in .offscreen, because a count of glyphs
+   is not something to make anyone do. */
+.stars{color:var(--c-hand);letter-spacing:.1em;white-space:nowrap}
+td .stars{margin-left:var(--s-1)}
+p.marked{margin:var(--s-3) 0 var(--s-5);padding:var(--s-3) var(--s-4);
+ background:var(--c-surface);border:var(--border);border-radius:var(--radius);
+ border-left:var(--rule) solid var(--c-hand);font-size:var(--size-sm);
+ color:var(--c-ink)}
+p.marked .stars{margin-right:var(--s-2)}
+p.marked strong{font-weight:var(--weight-medium)}
+p.marked .about{color:var(--c-ink-soft)}
+p.marked .about::before{content:"\\201C"}
+p.marked .about::after{content:"\\201D"}
+p.marked .hand{display:block;margin-top:var(--s-1);color:var(--c-muted)}
+p.marked code{font-size:var(--size-xs);background:var(--c-hover);
+ padding:0 var(--s-1);border-radius:var(--radius)}
+/* The one-column list of everything he marked. `Mark` and `As written` are
+   the same fact twice — the rendering and the characters behind it — so the
+   raw column steps back rather than competing with the asterisks. */
+table.marks td:first-child{color:var(--c-hand);white-space:nowrap;
+ letter-spacing:.1em}
+table.marks code{font-size:var(--size-xs);color:var(--c-muted)}
+.offscreen{position:absolute;width:1px;height:1px;overflow:hidden;
+ clip-path:inset(50%);white-space:nowrap}
 p.unpublished{margin:var(--s-4) 0;padding:var(--s-3) var(--s-4);
  background:var(--c-surface);border:var(--border);border-radius:var(--radius);
  font-size:var(--size-sm);color:var(--c-ink)}
@@ -3428,12 +3674,20 @@ SEARCH_JS = """/* Search, entirely in the browser. No server, no index service, 
 
     data.sittings.forEach(function (s) {
       if (n >= 300) return;
-      var hay = fold([s.d, s.t, s.r, s.n].join(" "));
+      var hay = fold([s.d, s.t, s.r, s.n, s.k || "", s.p || "", s.w || ""].join(" "));
       if (!hit(hay, parts)) return;
       n++;
-      rows.push('<li><a href="d/' + s.u + '.html">' +
+      /* His own mark, ahead of the result: searching a text and seeing which
+         of its sittings he starred is most of the reason to look. `k` is the
+         whole mark and is what was searched; the row shows only its weight,
+         and the sitting's own page says the rest. */
+      var his = s.m ? '<span class="stars" aria-hidden="true">' +
+        new Array(s.m + 1).join("\\u2731") + '</span> ' : '';
+      rows.push('<li><a href="d/' + s.u + '.html">' + his +
         esc(s.r || s.t) + ' <span class="muted">' + esc(s.d) + '</span></a>' +
         '<div class="muted">' + esc(s.n || s.t) +
+        (s.p ? ' &middot; ' + esc(s.p) : '') +
+        (s.k ? ' &middot; he marked this' : '') +
         (s.x ? ' &middot; transcript' : '') + '</div></li>');
     });
 
@@ -3491,6 +3745,11 @@ def build(out_dir: Path, outputs: Path) -> dict[str, int]:
     master = read_json(CONFIG / "master_index.json", [])
     if not master:
         raise SystemExit("avlokan/master_index.json is missing — build the index first.")
+    # Before any sitting is assembled: `sittings` uses this to decide where
+    # one of his emphasis marks ends and the column's own content begins.
+    IN_OWN_RIGHT.clear()
+    IN_OWN_RIGHT.update(readings.in_their_own_right())
+    UNREAD.clear()
     jobs = job_index(outputs)
 
     for sub in ("d", "texts", "assets"):
@@ -3507,6 +3766,13 @@ def build(out_dir: Path, outputs: Path) -> dict[str, int]:
         moved.extend(apply_corrections(same_day, fixes))
         all_sittings.extend(same_day)
         day[entry["date"]] = same_day
+
+    # Said out loud rather than guessed at. A value nobody has read is shown
+    # on its page as a plain note claiming to be nothing, which is safe but
+    # is not the answer — the answer is a line in the readings file.
+    for value, n in sorted(UNREAD.items()):
+        print(f'  ? the written list says {value!r} on {n} sitting(s) and '
+              f'avlokan/column_readings.json does not say what that is')
 
     unplaced, created = attach_jobs(all_sittings, jobs)
     for job, why in unplaced:
@@ -3608,6 +3874,7 @@ def build(out_dir: Path, outputs: Path) -> dict[str, int]:
               f"that address any more")
 
     (out_dir / "index.html").write_text(index_page(groups), encoding="utf-8")
+    (out_dir / "marked.html").write_text(marked_page(all_sittings), encoding="utf-8")
     about = about_page()
     if about:
         (out_dir / "about.html").write_text(about, encoding="utf-8")
@@ -3675,6 +3942,7 @@ def build(out_dir: Path, outputs: Path) -> dict[str, int]:
 
     return {"discourses": pages, "texts": len(groups), "aphorisms": aphorisms,
             "transcribed": sum(1 for g in groups.values() for s in g if s["job"]),
+            "marked": sum(1 for s in all_sittings if s.get("marked")),
             "unplaced": len(unplaced)}
 
 
@@ -3687,6 +3955,7 @@ def main() -> None:
     stats = build(out, Path(args.outputs))
     print(f"built {stats['discourses']} discourse pages across {stats['texts']} texts "
           f"({stats['transcribed']} with transcripts) and {stats['aphorisms']} aphorisms")
+    print(f"  {stats['marked']} of them carry a mark he wrote himself")
     print(f"  {out}/index.html")
 
 

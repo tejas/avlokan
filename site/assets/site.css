@@ -23,6 +23,7 @@
   --c-unpublished:#b07d2b;  /* recorded, not published  */
   --c-missing:#b0b0a8;      /* no recording at all      */
   --c-offsite:#6b6b64;      /* published, but only YouTube will play it */
+  --c-hand:#8a6a2f;         /* his own emphasis marks, in his written list */
 
   /* type */
   --font-body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
@@ -80,8 +81,11 @@ h2{font-size:var(--size-lg);margin:var(--s-6) 0 var(--s-2)}
  padding:var(--s-4);border-bottom:var(--border);max-width:var(--measure);margin:0 auto}
 .wordmark{font-weight:var(--weight-bold);letter-spacing:var(--track-caps);
  text-transform:uppercase;text-decoration:none;color:var(--c-ink)}
-.navlink{margin-left:auto;font-size:var(--size-sm)}
-.navlink+.navlink{margin-left:var(--s-3)}
+/* The sections wrap as a group. Laid out as loose children of the masthead
+   they wrapped one at a time, and the fifth section — the marked sittings —
+   was enough to push `About` onto a line of its own. */
+.sitenav{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-3)}
+.navlink{font-size:var(--size-sm)}
 .crumbs{margin:var(--s-3) 0 var(--s-1);font-size:var(--size-sm)}
 .crumbs ol{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s-1);margin:0;padding:0}
 .crumbs li+li::before{content:"/";color:var(--c-line);margin-right:var(--s-1)}
@@ -214,6 +218,36 @@ nav.jump .yr{color:var(--c-muted);font-size:var(--size-xs)}
 .mark-missing .dot{background:var(--c-missing)}
 .mark-offsite .dot{background:var(--c-offsite)}
 .mark-missing{color:var(--c-muted)}
+
+/* ---------- his own emphasis marks ----------
+   Quiet on purpose. The mark is his judgement of the sitting, not the
+   archive's, and it should read as something written in a margin rather than
+   as a rating badge the site has awarded. --c-hand is 4.8:1 on the page, so
+   the asterisks are legible as text and not only as colour; the strength is
+   also said in words, in .hand and in .offscreen, because a count of glyphs
+   is not something to make anyone do. */
+.stars{color:var(--c-hand);letter-spacing:.1em;white-space:nowrap}
+td .stars{margin-left:var(--s-1)}
+p.marked{margin:var(--s-3) 0 var(--s-5);padding:var(--s-3) var(--s-4);
+ background:var(--c-surface);border:var(--border);border-radius:var(--radius);
+ border-left:var(--rule) solid var(--c-hand);font-size:var(--size-sm);
+ color:var(--c-ink)}
+p.marked .stars{margin-right:var(--s-2)}
+p.marked strong{font-weight:var(--weight-medium)}
+p.marked .about{color:var(--c-ink-soft)}
+p.marked .about::before{content:"\201C"}
+p.marked .about::after{content:"\201D"}
+p.marked .hand{display:block;margin-top:var(--s-1);color:var(--c-muted)}
+p.marked code{font-size:var(--size-xs);background:var(--c-hover);
+ padding:0 var(--s-1);border-radius:var(--radius)}
+/* The one-column list of everything he marked. `Mark` and `As written` are
+   the same fact twice — the rendering and the characters behind it — so the
+   raw column steps back rather than competing with the asterisks. */
+table.marks td:first-child{color:var(--c-hand);white-space:nowrap;
+ letter-spacing:.1em}
+table.marks code{font-size:var(--size-xs);color:var(--c-muted)}
+.offscreen{position:absolute;width:1px;height:1px;overflow:hidden;
+ clip-path:inset(50%);white-space:nowrap}
 p.unpublished{margin:var(--s-4) 0;padding:var(--s-3) var(--s-4);
  background:var(--c-surface);border:var(--border);border-radius:var(--radius);
  font-size:var(--size-sm);color:var(--c-ink)}

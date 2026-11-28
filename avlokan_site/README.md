@@ -17,6 +17,7 @@ site/
   index.html                  every text, with counts
   texts/<text>.html           the sittings for one text, by date
   d/<date>-<text>[-<n>].html  one sitting: video, transcript, reference
+  marked.html                 the sittings he marked important, by strength
   book/index.html             all 112 aphorisms
   book/<n>.html               one aphorism, separately correctable
   about.html
@@ -580,6 +581,138 @@ Two rules the first version got wrong, both destructive:
 
 One entry, #352, was too mangled for any rule to reach and is corrected by
 hand with the reasoning beside it.
+
+## His emphasis marks were being printed as places
+
+Keeping the asterisks was right, and then nothing read them. The written list
+has no column for emphasis, so the mark went into whichever column was free
+on the row he was writing: `place` on 82 rows, `remarks` on 121, and both on
+none. `build.py` renders `place` as the location, so 68 discourse pages said
+
+    25 September 2002 · Gatha 4 · **M.Imp Bhavarth · 46 minutes
+
+as though `**M.Imp Bhavarth` were somewhere he had been. The other 121 marks
+were in `remarks`, which nothing in the generator looked at at all.
+
+`python3 -m avlokan_site.emphasis` prints every mark in the catalogue and how
+it is read. `emphasis.split` takes the mark out of a column and hands back
+whatever else that column held, for `readings` to make sense of. 200 of the
+1,335 pages carry a mark, and they are gathered at `/marked.html`, linked
+from the masthead as **His marks**.
+
+What the parser has to survive:
+
+- **The strength is the longest run of asterisks, not the total.** He wrote
+  the mark twice on some rows — `*Imp *Imp`, `**M.Imp ***`. Summing them
+  would promote a sitting he never promoted. One to six asterisks are in use,
+  and `M.Imp` and `V.Imp` alongside plain `Imp`.
+- **What follows the mark belongs to the mark.** `Khas`, `Bhavarth`, `Mool
+  Sadhan` say what it was he wanted remembered. A residue that is a name the
+  catalogue uses as a place is returned as a place instead — no row needs
+  that today, and `*Imp Bangalore` would lose Bangalore without it.
+- **Scan damage in front of the mark is not an asterisk.** `"Imp` and `#Imp`
+  were almost certainly starred once, but nobody can say how many, so they
+  come through as a mark with no count rather than an invented strength.
+  Nine rows read that way, and the page says so instead of implying a weak
+  mark.
+- **An invented sitting carries no mark.** `attach_jobs` builds a page for a
+  recording no catalogue lists by copying its sibling, and the mark has to be
+  cleared along with the audio row it was read from.
+
+## And so was everything else in those columns
+
+Taking the marks out left 317 readings across `place` and `remarks`, and they
+were not all places either. The written list has no column for the subject of
+a sitting, so its two free columns carry whatever he wanted recorded about
+one: where he taught, what day it was, what language he taught in, where in
+the text he had reached, and what it was about. Everything in `place` printed
+as the location, and `remarks` printed nowhere at all.
+
+    22 July 1999 · Adhikar, 22 · Nidra Tyag        giving up sleep, not a town
+    28 July 1999 · Guru Purnima                    a festival
+     8 April 2001 · Bol 10                         a passage number
+     8 March 1996 · M.imp Gujrati                  the language — never shown
+
+`python3 -m avlokan_site.readings` prints every value and how it reads.
+
+| | place | remarks |
+| --- | --- | --- |
+| a town | 103 | — |
+| the day | 11 | 16 |
+| the language | — | 2 |
+| who it was for | — | 3 |
+| a citation | 3 | — |
+| the subject | 93 | 77 |
+| a word on one of his marks | 3 | — |
+| a note nobody has placed | — | 6 |
+
+One file for both columns, because the vocabulary really is shared: seven
+values appear in each, and every kind but `place` turns up in either. 29 of
+the readings sit behind one of his marks — `**Paryushanparva` is the festival
+*and* two asterisks — and those are read too, even though what a mark
+qualifies stays printed with the mark.
+
+**There is no rule, and this is the point.** Unlike the marks, which have a
+syntax, these cannot be read off the string — every signal tried fails on
+real rows:
+
+| signal | place it fits | topic it fits just as well |
+| --- | --- | --- |
+| appears on three or more days | Taranga, Ponnur | Dhyan ka Vishay |
+| appears exactly once | Matunga, Mardedpally | 70 others |
+| labels every sitting of its days | Ponnur, Dadar | Nidra Tyag, Bhakti |
+| turns up in the subject column | none | Tatva Charcha |
+
+So the readings are made by hand, in `avlokan/column_readings.json`, with the
+evidence beside every call that needed any — `Chinchani Yatra` in ten video
+titles for `Cinchani`, `Guruvinay Kulpakji` for `Kulpak`, a subject column
+reading `Krupaludev Janmajayanti` on the day the place column says `Dev
+Diwali`, `Kshamavani Din` on the day the remarks column says
+`Michamidukadam`. Where a date is claimed for a festival it was checked:
+Paryushan really does run from 23 August 2001, and Guru Purnima 2002 really
+is 24 July.
+
+Two could not be settled from the catalogue at all. `Svachand` and
+`JambuDeep` look exactly like the place names around them, and both sit in
+stretches that are otherwise all subjects — what decides them is knowing
+what the words mean. स्वच्छंद is doing as one likes, acting on one's own
+will instead of following the Guru; Jambudweep is the centre of the
+madhyalok in Jain cosmology. Both are subjects. Neither is a journey.
+
+What the code adds is the thing a hand-made list cannot do for itself: a
+value the file has never been shown reads as `unread`, is printed by the
+build, and is shown on its page as a plain note claiming to be nothing. The
+list cannot rot quietly. A value that *has* been read and still cannot be
+placed is `note`, which is silent — a warning that never goes quiet is a
+warning nobody reads.
+
+The check has to look behind the marks as well, and at first it did not: a
+word that only ever appears after one — `Paryushanparva` does — never
+reaches the readings path, so the file could have been missing a place
+written `**Ponnur` and nothing would have said so.
+
+On the page a word in front does the work, because the columns gave no clue
+which was which: **at** Chinchani, **on** Nidra Tyag, **in** Gujarati, **for**
+beginners. The day goes next to the date, which is what it qualifies; the
+citation goes to the reference, where `reference_label` reads it last so a
+catalogue that names the passage properly always wins.
+
+Two of those words are a translation of his shorthand rather than a folding
+of a spelling, and that is a higher bar. `Basic` on two sittings and
+`Beginners` on one are the same mark — a sitting pitched at someone starting
+out — so both print as `for beginners`; the second catalogue uses `Basic` the
+same way, in `Avlokan Vidhi Basic`. Both recorded words still find their
+sittings in search.
+
+Two citations were deliberately left as subjects rather than routed there.
+`Tika 3` would need a citation word the archive does not have, and `Sloka
+139,140` would parse — as `Sloka 139`, dropping the 140, which is exactly
+the loss `shown_reference` exists to refuse.
+
+Everything read is in the search index, under the printed form *and* the
+recorded one. `Svacchand` is printed and `Svachand` is what the list holds;
+folding a word without keeping its recorded spelling searchable would make
+it unreachable to the one reader most likely to type it.
 
 ## Things deliberately not in the archive
 

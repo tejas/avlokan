@@ -56,12 +56,20 @@
 
     data.sittings.forEach(function (s) {
       if (n >= 300) return;
-      var hay = fold([s.d, s.t, s.r, s.n].join(" "));
+      var hay = fold([s.d, s.t, s.r, s.n, s.k || "", s.p || "", s.w || ""].join(" "));
       if (!hit(hay, parts)) return;
       n++;
-      rows.push('<li><a href="d/' + s.u + '.html">' +
+      /* His own mark, ahead of the result: searching a text and seeing which
+         of its sittings he starred is most of the reason to look. `k` is the
+         whole mark and is what was searched; the row shows only its weight,
+         and the sitting's own page says the rest. */
+      var his = s.m ? '<span class="stars" aria-hidden="true">' +
+        new Array(s.m + 1).join("\u2731") + '</span> ' : '';
+      rows.push('<li><a href="d/' + s.u + '.html">' + his +
         esc(s.r || s.t) + ' <span class="muted">' + esc(s.d) + '</span></a>' +
         '<div class="muted">' + esc(s.n || s.t) +
+        (s.p ? ' &middot; ' + esc(s.p) : '') +
+        (s.k ? ' &middot; he marked this' : '') +
         (s.x ? ' &middot; transcript' : '') + '</div></li>');
     });
 

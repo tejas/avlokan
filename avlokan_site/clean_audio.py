@@ -39,7 +39,10 @@ CONFUSABLE = {
 
 # Marks the scan put at the start of a field that are not part of the value.
 # Asterisks are deliberately not among them: `***M.imp` is his own emphasis,
-# and how many he wrote carries meaning.
+# and how many he wrote carries meaning. What reads them is
+# `avlokan_site.emphasis`, which also has to cope with the debris this rule
+# leaves in front of them — `/**Imp`, `l*Imp`, `|**|mp` — because stripping
+# those here would risk taking an asterisk with them.
 LEADING_JUNK = "¡•·,; "
 
 # Words it misread, corrected against the spelling the same word has
@@ -65,6 +68,9 @@ EXACT_SUBJECT = {
 MONTHS = {m.lower(): i for i, m in enumerate(
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
 
+# `place` and `remarks` are both read and shown on the pages now — see
+# `avlokan_site.readings`. A rule here that tidies one of them is changing
+# what the archive says a sitting was about, not just how a column looks.
 FIELDS = ("subject", "place", "part", "remarks")
 
 
