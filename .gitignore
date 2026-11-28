@@ -62,3 +62,10 @@ __pycache__/
 /requirements-*.txt
 /CLAUDE.md
 /SITE-HANDOVER.md
+/transcribe-queue.sh
+
+# The library and studio belong to the private app repo (app-git.sh).
+/avlokan_library/
+/avlokan_studio/
+/studio/
+/tests/
