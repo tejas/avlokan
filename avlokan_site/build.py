@@ -47,6 +47,11 @@ WORK = ROOT / "work"
 SITE_TITLE = "Avlokan"
 SITE_DOMAIN = "avlokan.org"
 SITE_TAGLINE = "Discourses of Shri Devchand bhai Shah"
+
+# The page listing every sitting he marked (marked.html), its menu link, and
+# the "Everything he marked" link under each mark. Off: Tejas does not want it
+# published (28 November 2026). The marks still show on each sitting's page.
+MARKS_PAGE = False
 SITE_DESC = (
     "An archive of spiritual discourses on Shrimad Rajchandra's Vachanamrut, "
     "Samaysar, Dravya Drushti Prakash and other texts, recorded 1994–2002."
@@ -274,8 +279,7 @@ def shell(title: str, body: str, *, depth: int = 0, description: str = "",
   <span class="tagline">{e(SITE_TAGLINE)}</span>
   <nav class="sitenav" aria-label="Sections">
     <a class="navlink" href="{up}book/index.html">The book</a>
-    <a class="navlink" href="{up}marked.html">His marks</a>
-    <a class="navlink" href="{up}search.html">Search</a>
+{f'    <a class="navlink" href="{up}marked.html">His marks</a>{chr(10)}' if MARKS_PAGE else ""}    <a class="navlink" href="{up}search.html">Search</a>
     <a class="navlink" href="{up}photographs.html">Photographs</a>
     <a class="navlink" href="{up}about.html">About</a>
   </nav>
@@ -1235,9 +1239,10 @@ def marked_note(m: emphasis.Mark, depth: int = 1) -> str:
                if m.stars else "")
             + f'<strong>{said_of_mark(m)}</strong>'
             + (f' <span class="about">{e(m.note)}</span>' if m.note else "")
-            + f'<span class="hand">{hand} <code>{e(m.raw)}</code> '
-              f'&middot; <a href="{"../" * depth}marked.html">Everything he marked</a>'
-              f'</span></p>')
+            + f'<span class="hand">{hand} <code>{e(m.raw)}</code>'
+            + (f' &middot; <a href="{"../" * depth}marked.html">Everything he marked</a>'
+               if MARKS_PAGE else "")
+            + '</span></p>')
 
 
 REF_WORDS =("Patrank", "Patra", "Gatha", "Bol", "Sloka", "Adhikar", "Question", "Q")
@@ -3874,7 +3879,10 @@ def build(out_dir: Path, outputs: Path) -> dict[str, int]:
               f"that address any more")
 
     (out_dir / "index.html").write_text(index_page(groups), encoding="utf-8")
-    (out_dir / "marked.html").write_text(marked_page(all_sittings), encoding="utf-8")
+    if MARKS_PAGE:
+        (out_dir / "marked.html").write_text(marked_page(all_sittings), encoding="utf-8")
+    else:
+        (out_dir / "marked.html").unlink(missing_ok=True)
     about = about_page()
     if about:
         (out_dir / "about.html").write_text(about, encoding="utf-8")
