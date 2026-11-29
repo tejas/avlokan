@@ -907,7 +907,8 @@ def library_descriptions(drafts: bool) -> dict[str, dict[str, Any]] | None:
         out: dict[str, dict[str, Any]] = {}
         rows = con.execute(
             "SELECT p.youtube_id, f.description, f.chapters_json FROM publish_final f "
-            "JOIN pravachan p ON p.id = f.pravachan_id WHERE p.youtube_id IS NOT NULL")
+            "JOIN pravachan p ON p.id = f.pravachan_id "
+            "WHERE p.youtube_id IS NOT NULL AND p.youtube_id != ''")
         for yt, description, chapters in rows:
             out[yt] = {"description": description, "chapters": json.loads(chapters),
                        "approved": True}
@@ -915,7 +916,7 @@ def library_descriptions(drafts: bool) -> dict[str, dict[str, Any]] | None:
             rows = con.execute(
                 "SELECT p.youtube_id, d.payload_json FROM publish_draft d "
                 "JOIN pravachan p ON p.id = d.pravachan_id "
-                "WHERE p.youtube_id IS NOT NULL AND d.kind = 'chapters_description' "
+                "WHERE p.youtube_id IS NOT NULL AND p.youtube_id != '' AND d.kind = 'chapters_description' "
                 "AND d.id = (SELECT MAX(id) FROM publish_draft "
                 "            WHERE pravachan_id = d.pravachan_id AND kind = d.kind)")
             for yt, payload in rows:
@@ -1056,7 +1057,9 @@ def listen_section(s: dict[str, Any], timed: bool = False, depth: int = 1) -> st
 
 def about_section(s: dict[str, Any]) -> str:
     youtube = s.get("youtube_id")
-    item = DESCRIPTIONS.get(youtube or "")
+    # No video, no description: chapters are times in one particular upload,
+    # and an empty id would otherwise match another sitting's entry.
+    item = DESCRIPTIONS.get(youtube) if youtube else None
     if not item or youtube in REFUSED:
         return ""
     paras = description_paragraphs(item["description"])
