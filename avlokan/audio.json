@@ -171,6 +171,10 @@
   "key": "audio/89.m4a",
   "offset_s": null
  },
+ "2000-05-13-shrimad-rajchandra-vachanamrut": {
+  "key": "audio/90.m4a",
+  "offset_s": null
+ },
  "2000-05-15-shrimad-rajchandra-vachanamrut": {
   "key": "audio/92.m4a",
   "offset_s": null
@@ -193,6 +197,18 @@
  },
  "2000-05-18-shri-samaysar": {
   "key": "audio/167.m4a",
+  "offset_s": null
+ },
+ "2000-05-18-shrimad-rajchandra-vachanamrut": {
+  "key": "audio/155.m4a",
+  "offset_s": null
+ },
+ "2000-05-18-shrimad-rajchandra-vachanamrut-2": {
+  "key": "audio/158.m4a",
+  "offset_s": null
+ },
+ "2000-05-18-shrimad-rajchandra-vachanamrut-3": {
+  "key": "audio/159.m4a",
   "offset_s": null
  },
  "2000-05-19-shri-samaysar": {
@@ -363,8 +379,20 @@
   "key": "audio/32.m4a",
   "offset_s": null
  },
+ "2000-07-15-shri-dravya-drushti-prakash": {
+  "key": "audio/54.m4a",
+  "offset_s": null
+ },
  "2000-07-16-dravya-drashti-jineshwar": {
   "key": "audio/64.m4a",
+  "offset_s": null
+ },
+ "2000-07-16-shri-dravya-drushti-prakash": {
+  "key": "audio/51.m4a",
+  "offset_s": null
+ },
+ "2000-07-16-shri-dravya-drushti-prakash-2": {
+  "key": "audio/52.m4a",
   "offset_s": null
  },
  "2000-07-17-shri-dravya-drushti-prakash": {
@@ -671,6 +699,10 @@
   "key": "audio/50.m4a",
   "offset_s": null
  },
+ "2000-11-07-darshan-parishah": {
+  "key": "audio/66.m4a",
+  "offset_s": null
+ },
  "2000-11-07-dravya-drashti-jineshwar": {
   "key": "audio/43.m4a",
   "offset_s": null
@@ -685,6 +717,10 @@
  },
  "2000-11-09-shrimad-rajchandra-vachanamrut": {
   "key": "audio/137.m4a",
+  "offset_s": null
+ },
+ "2000-11-10-shrimad-rajchandra-vachanamrut-2": {
+  "key": "audio/129.m4a",
   "offset_s": null
  },
  "2000-12-28-shri-samaysar": {
@@ -1841,6 +1877,30 @@
  },
  "2002-07-05-shri-samaysar": {
   "key": "audio/355.m4a",
+  "offset_s": null
+ },
+ "2002-07-08-shrimad-rajchandra-vachanamrut": {
+  "key": "audio/940.m4a",
+  "offset_s": null
+ },
+ "2002-07-09-shrimad-rajchandra-vachanamrut": {
+  "key": "audio/957.m4a",
+  "offset_s": null
+ },
+ "2002-07-10-shri-dravya-drushti-prakash": {
+  "key": "audio/942.m4a",
+  "offset_s": null
+ },
+ "2002-07-10-shrimad-rajchandra-vachanamrut": {
+  "key": "audio/932.m4a",
+  "offset_s": null
+ },
+ "2002-07-11-shri-dravya-drushti-prakash": {
+  "key": "audio/943.m4a",
+  "offset_s": null
+ },
+ "2002-07-12-shrimad-rajchandra-vachanamrut": {
+  "key": "audio/958.m4a",
   "offset_s": null
  },
  "2002-07-13-shri-samaysar": {
