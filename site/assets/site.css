@@ -363,6 +363,11 @@ button.play:hover .play-mark,button.play:focus-visible .play-mark{opacity:.88}
 .play-mark::after{content:"";position:absolute;top:50%;left:50%;
  transform:translate(-42%,-50%);border-style:solid;border-width:.62rem 0 .62rem 1.05rem;
  border-color:transparent transparent transparent var(--c-accent-ink)}
+/* Audio-only listening: a native player, full width at any screen size. */
+.listen{border:var(--border);border-radius:var(--radius-card);padding:var(--s-3);margin:var(--s-4) 0}
+.listen-h{margin:0 0 var(--s-2);font-weight:600}
+.listen audio{display:block;width:100%;min-width:0}
+.listen-note{margin:var(--s-2) 0 0;font-size:var(--size-sm)}
 .links{font-size:var(--size-sm)}
 .links a{margin-right:var(--s-4)}
 .transcript .note{margin:var(--s-1) 0 var(--s-4)}

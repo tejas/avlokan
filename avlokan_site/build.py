@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import shutil
 import unicodedata
@@ -30,6 +31,7 @@ from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from . import emphasis, readings
 
@@ -943,6 +945,103 @@ def description_paragraphs(text: str) -> list[str]:
     return paras
 
 
+# --------------------------------------------------------------------------
+# audio-only listening, from the light copies kept in Cloudflare R2
+# --------------------------------------------------------------------------
+# Every sitting has one small AAC copy in the bucket. The page plays it with a
+# plain <audio> element, so the address has to be a public, permanent one: a
+# presigned URL expires and a static page cannot renew it. The base address
+# (a custom domain on the bucket, say https://media.avlokan.org) is a build
+# setting, AVLOKAN_MEDIA_BASE in the environment or ~/.avlokan.env. Until it
+# is set the pages simply carry no audio control; nothing else changes.
+#
+# Like the descriptions, what is needed is copied out of the private library
+# into AUDIO_FILE on each build that can see it, so a clone builds the same.
+# Only the object key and the clock offset are kept: no credentials, no paths.
+AUDIO_FILE = CONFIG / "audio.json"
+AUDIO: dict[str, dict[str, Any]] = {}      # by page slug
+MEDIA_BASE = ""
+
+
+def media_base() -> str:
+    """The public base address of the audio, or "" when there is none (yet)."""
+    value = os.environ.get("AVLOKAN_MEDIA_BASE")
+    if not value:
+        try:
+            from avlokan_publish.llm import secret_value
+            value = secret_value("AVLOKAN_MEDIA_BASE")
+        except Exception:
+            value = None
+    value = (value or "").strip().rstrip("/")
+    # https only: an http address on an https page is blocked as mixed content.
+    return value if re.match(r"https://[^/\s]+", value) else ""
+
+
+def audio_url(base: str, key: str) -> str:
+    """base + object key, each path piece percent-encoded; "" without both."""
+    if not base or not key:
+        return ""
+    return base.rstrip("/") + "/" + quote(key.lstrip("/"), safe="/")
+
+
+def library_audio() -> dict[str, dict[str, Any]] | None:
+    """By page slug, from the library, or None when it is not on this machine.
+
+    The file chosen is the one the studio plays (versions.playback_media). Its
+    `offset_s` is how far its clock is from the transcript's, and from the
+    chapters': add it to a chapter time to find the moment in this file. None
+    means that file's timeline is not known to match, so chapters must not
+    seek it."""
+    if not LIBRARY_DB.exists():
+        return None
+    import sqlite3
+    from avlokan_library import versions
+    con = sqlite3.connect(f"file:{LIBRARY_DB}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        out: dict[str, dict[str, Any]] = {}
+        for r in con.execute("SELECT id, site_slug FROM pravachan WHERE site_slug IS NOT NULL "
+                             "AND site_slug != '' ORDER BY id"):
+            m = versions.playback_media(con, r["id"])
+            if not m or not m["cloud_key"]:
+                continue
+            out[r["site_slug"]] = {"key": m["cloud_key"], "offset_s": versions.offset_s(m)}
+        return out
+    finally:
+        con.close()
+
+
+def load_audio(keep: bool) -> None:
+    global MEDIA_BASE
+    MEDIA_BASE = media_base()
+    found = library_audio()
+    AUDIO.clear()
+    if found is None:
+        AUDIO.update(read_json(AUDIO_FILE, {}))
+        return
+    AUDIO.update(found)
+    if keep:
+        AUDIO_FILE.write_text(
+            json.dumps(dict(sorted(found.items())), ensure_ascii=False, indent=1) + "\n",
+            encoding="utf-8")
+
+
+def listen_section(s: dict[str, Any]) -> str:
+    """The "Listen (audio only)" control, or "" when there is nothing to play."""
+    item = AUDIO.get(sitting_slug(s))
+    url = audio_url(MEDIA_BASE, (item or {}).get("key") or "")
+    if not url:
+        return ""
+    offset = item.get("offset_s")
+    attr = "" if offset is None else f' data-offset="{float(offset):g}"'
+    return (
+        '<div class="listen"><p class="listen-h">Listen (audio only)</p>'
+        f'<audio class="listen-audio" controls preload="none" src="{e(url)}"{attr}>'
+        f'<a href="{e(url)}">Download the audio</a></audio>'
+        '<p class="listen-note muted">A small audio copy, for a slow connection or '
+        'with the screen off.</p></div>')
+
+
 def about_section(s: dict[str, Any]) -> str:
     youtube = s.get("youtube_id")
     item = DESCRIPTIONS.get(youtube or "")
@@ -1122,7 +1221,9 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
             f'<span class="dot" aria-hidden="true"></span>Recorded, not published'
             f'</span> &mdash; the tape exists and is listed as entry '
             f'{e(aud.get("n", ""))} in the audio catalogue, but it has not been '
-            f'put online, so there is nothing to play here yet.</p>'
+            f'put online as a video'
+            + (', but you can listen to it below.</p>' if listen_section(s)
+               else ', so there is nothing to play here yet.</p>')
         )
     elif s["uncatalogued"]:
         stage.append(
@@ -1136,6 +1237,10 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
             '<span class="dot" aria-hidden="true"></span>No recording</span> '
             '&mdash; this sitting is known from the catalogues, but no recording '
             'of it is published and none is listed in the audio archive.</p>')
+
+    listen = listen_section(s)
+    if listen:
+        stage.append(listen)
 
     blocks = parse_vtt(job["vtt"]) if job else []
     passages = (job or {}).get("passages") or []
@@ -2535,6 +2640,11 @@ button.play:hover .play-mark,button.play:focus-visible .play-mark{opacity:.88}
 .play-mark::after{content:"";position:absolute;top:50%;left:50%;
  transform:translate(-42%,-50%);border-style:solid;border-width:.62rem 0 .62rem 1.05rem;
  border-color:transparent transparent transparent var(--c-accent-ink)}
+/* Audio-only listening: a native player, full width at any screen size. */
+.listen{border:var(--border);border-radius:var(--radius-card);padding:var(--s-3);margin:var(--s-4) 0}
+.listen-h{margin:0 0 var(--s-2);font-weight:600}
+.listen audio{display:block;width:100%;min-width:0}
+.listen-note{margin:var(--s-2) 0 0;font-size:var(--size-sm)}
 .links{font-size:var(--size-sm)}
 .links a{margin-right:var(--s-4)}
 .transcript .note{margin:var(--s-1) 0 var(--s-4)}
@@ -2889,7 +2999,16 @@ JS = """/* Enhancement only. The page is complete without any of this.
     if (holder) holder.classList.remove("is-playing");
   }
 
+  /* The audio-only player. Only one of the two plays at a time. */
+  function audioEl() { return document.querySelector("audio.listen-audio"); }
+  document.addEventListener("play", function (ev) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains("listen-audio") &&
+        playingId) stop();
+  }, true);
+
   function play(autoplay, seconds) {
+    var quiet = audioEl();
+    if (quiet) quiet.pause();
     var id = holder.getAttribute("data-youtube");
     playingId = id;
     holder.classList.add("is-playing");
@@ -3335,9 +3454,19 @@ JS = """/* Enhancement only. The page is complete without any of this.
     if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey ||
         ev.shiftKey || ev.altKey) return;
     var a = ev.target.closest && ev.target.closest("ol.chapters a[data-at]");
-    if (!a || !holder) return;
-    ev.preventDefault();
+    if (!a) return;
     var at = parseInt(a.getAttribute("data-at"), 10) || 0;
+    /* While the audio is playing a chapter moves the audio. Its file may be
+       a version whose clock is shifted from the chapters'; data-offset says by
+       how much, and is absent when that is not known. */
+    var au = audioEl();
+    if (au && !au.paused && au.hasAttribute("data-offset")) {
+      ev.preventDefault();
+      au.currentTime = Math.max(0, at + (parseFloat(au.getAttribute("data-offset")) || 0));
+      return;
+    }
+    if (!holder) return;
+    ev.preventDefault();
     if (playingId === holder.getAttribute("data-youtube") && player && player.seekTo) {
       player.seekTo(at, true);
       player.playVideo();
@@ -3992,6 +4121,7 @@ def build(out_dir: Path, outputs: Path, drafts: bool = False) -> dict[str, int]:
     # holds exactly what the published site shows: never a one-off look at
     # the drafts.
     load_descriptions(drafts or SHOW_DRAFT_DESCRIPTIONS, keep=not drafts)
+    load_audio(keep=not drafts)
     master = read_json(CONFIG / "master_index.json", [])
     if not master:
         raise SystemExit("avlokan/master_index.json is missing — build the index first.")
@@ -4216,6 +4346,9 @@ def main() -> None:
     stats = build(out, Path(args.outputs), drafts=args.drafts)
     shown = sum(1 for v in DESCRIPTIONS.values() if v.get("approved"))
     print(f"  {len(DESCRIPTIONS)} sitting description(s) available, {shown} approved")
+    print(f"  audio for {len(AUDIO)} sitting(s); "
+          + (f"served from {MEDIA_BASE}" if MEDIA_BASE else
+             "AVLOKAN_MEDIA_BASE is not set, so pages carry no audio control yet"))
     print(f"built {stats['discourses']} discourse pages across {stats['texts']} texts "
           f"({stats['transcribed']} with transcripts) and {stats['aphorisms']} aphorisms")
     print(f"  {stats['marked']} of them carry a mark he wrote himself")

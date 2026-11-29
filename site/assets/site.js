@@ -111,7 +111,16 @@
     if (holder) holder.classList.remove("is-playing");
   }
 
+  /* The audio-only player. Only one of the two plays at a time. */
+  function audioEl() { return document.querySelector("audio.listen-audio"); }
+  document.addEventListener("play", function (ev) {
+    if (ev.target && ev.target.classList && ev.target.classList.contains("listen-audio") &&
+        playingId) stop();
+  }, true);
+
   function play(autoplay, seconds) {
+    var quiet = audioEl();
+    if (quiet) quiet.pause();
     var id = holder.getAttribute("data-youtube");
     playingId = id;
     holder.classList.add("is-playing");
@@ -557,9 +566,19 @@
     if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey ||
         ev.shiftKey || ev.altKey) return;
     var a = ev.target.closest && ev.target.closest("ol.chapters a[data-at]");
-    if (!a || !holder) return;
-    ev.preventDefault();
+    if (!a) return;
     var at = parseInt(a.getAttribute("data-at"), 10) || 0;
+    /* While the audio is playing a chapter moves the audio. Its file may be
+       a version whose clock is shifted from the chapters'; data-offset says by
+       how much, and is absent when that is not known. */
+    var au = audioEl();
+    if (au && !au.paused && au.hasAttribute("data-offset")) {
+      ev.preventDefault();
+      au.currentTime = Math.max(0, at + (parseFloat(au.getAttribute("data-offset")) || 0));
+      return;
+    }
+    if (!holder) return;
+    ev.preventDefault();
     if (playingId === holder.getAttribute("data-youtube") && player && player.seekTo) {
       player.seekTo(at, true);
       player.playVideo();
