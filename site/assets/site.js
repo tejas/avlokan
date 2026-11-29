@@ -244,7 +244,7 @@
         title: box.getAttribute("data-title") || document.title,
         artist: "Shri Devchand bhai Shah",
         album: box.getAttribute("data-sub") || "Avlokan",
-        artwork: art ? [{ src: new URL(art, location.href).href, sizes: "780x1080", type: "image/jpeg" }] : []
+        artwork: art ? [{ src: new URL(art, location.href).href, sizes: "646x614", type: "image/jpeg" }] : []
       });
       navigator.mediaSession.setActionHandler("seekbackward", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
       navigator.mediaSession.setActionHandler("seekforward", function () { au.currentTime += 15; });

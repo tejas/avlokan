@@ -959,6 +959,7 @@ def description_paragraphs(text: str) -> list[str]:
 # into AUDIO_FILE on each build that can see it, so a clone builds the same.
 # Only the object key and the clock offset are kept: no credentials, no paths.
 AUDIO_FILE = CONFIG / "audio.json"
+PORTRAIT = "devchand-bhai-seated.jpg"
 AUDIO: dict[str, dict[str, Any]] = {}      # by page slug
 MEDIA_BASE = ""
 
@@ -1041,7 +1042,9 @@ def listen_section(s: dict[str, Any], timed: bool = False, depth: int = 1) -> st
     follow = ""
     if timed and offset is not None:
         follow = '<button type="button" class="listen-follow" hidden>Follow along</button>'
-    art = cover(s["scripture"], depth)
+    # His portrait is the artwork: in the follow-along view and on the lock screen.
+    art = (f'{"../" * depth}assets/covers/{PORTRAIT}'
+           if (IMAGES / PORTRAIT).exists() else cover(s["scripture"], depth))
     return (
         f'<div class="listen" data-title="{e(sitting_title(s))}" data-art="{e(art)}" '
         f'data-sub="{e(pretty_date(s["date"]))}"><p class="listen-h">Listen (audio only)</p>'
@@ -2661,7 +2664,7 @@ body.np-open{overflow:hidden}
 .np{position:fixed;inset:0;z-index:100;background:var(--c-bg);color:var(--c-ink);display:flex;
  flex-direction:column;min-height:0}
 .np-top{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-bottom:var(--border)}
-.np-art{flex:none;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:var(--radius);
+.np-art{flex:none;width:3.5rem;height:3.5rem;object-fit:cover;object-position:50% 12%;border-radius:var(--radius);
  border:var(--border)}
 .np-who{flex:1;min-width:0}
 .np-who strong,.np-who span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3171,7 +3174,7 @@ JS = """/* Enhancement only. The page is complete without any of this.
         title: box.getAttribute("data-title") || document.title,
         artist: "Shri Devchand bhai Shah",
         album: box.getAttribute("data-sub") || "Avlokan",
-        artwork: art ? [{ src: new URL(art, location.href).href, sizes: "780x1080", type: "image/jpeg" }] : []
+        artwork: art ? [{ src: new URL(art, location.href).href, sizes: "646x614", type: "image/jpeg" }] : []
       });
       navigator.mediaSession.setActionHandler("seekbackward", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
       navigator.mediaSession.setActionHandler("seekforward", function () { au.currentTime += 15; });

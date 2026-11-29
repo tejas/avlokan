@@ -376,7 +376,7 @@ body.np-open{overflow:hidden}
 .np{position:fixed;inset:0;z-index:100;background:var(--c-bg);color:var(--c-ink);display:flex;
  flex-direction:column;min-height:0}
 .np-top{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-bottom:var(--border)}
-.np-art{flex:none;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:var(--radius);
+.np-art{flex:none;width:3.5rem;height:3.5rem;object-fit:cover;object-position:50% 12%;border-radius:var(--radius);
  border:var(--border)}
 .np-who{flex:1;min-width:0}
 .np-who strong,.np-who span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
