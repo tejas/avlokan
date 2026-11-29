@@ -1,0 +1,75 @@
+[
+  {
+    "passage_id": "samayasara-mangalacharana",
+    "title": "Samaysar mangalacharan",
+    "words": [
+      "nanah",
+      "sanayasaraya",
+      "svanubutya",
+      "cakasate",
+      "citsvabavaya",
+      "bavaya",
+      "sarvabavantaracide"
+    ],
+    "score": 0.677,
+    "start": 85,
+    "end": 154,
+    "original": "समय सारा।\nसम्यक दर्शन चकासते।\nचित्त भावने भावने।\nसर्व भावन पर चिन्हे।",
+    "replacement": "नमः समयसाराय स्वानुभूत्या चकासते ।\nचित्स्वभावाय भावाय सर्वभावान्तरच्छिदे",
+    "segments": [
+      1
+    ],
+    "time_start": 34.15,
+    "time_end": 48.16
+  },
+  {
+    "passage_id": "mangalam-bhagavan-viro",
+    "title": "Mangalacharan — Mangalam Bhagavan Viro",
+    "words": [
+      "nangalan",
+      "bagavana",
+      "viro",
+      "nangalan",
+      "gotano",
+      "gani",
+      "nangalan",
+      "kundakundaryo",
+      "jenadarnostu",
+      "nangalan"
+    ],
+    "score": 0.723,
+    "start": 155,
+    "end": 211,
+    "original": "मंगलं भगवान की।\nमंगलं गौतमोदय की।\nमंगलं सुंदर की।\nचैतन्य",
+    "replacement": "मंगलं भगवान वीरो, मंगलं गौतमो गणी।\nमंगलं कुन्दकुन्दार्यो, जैनधर्मोऽस्तु मंगलम्॥",
+    "segments": [
+      2
+    ],
+    "time_start": 48.16,
+    "time_end": 60.96
+  },
+  {
+    "passage_id": "sarva-mangala-mangalyam",
+    "title": "Mangalacharan — Sarva Mangala Mangalyam",
+    "words": [
+      "sarvanangalanangalyan",
+      "sarvakalyanakarakana",
+      "pradanan",
+      "sarvadarnanan",
+      "jenan",
+      "jayati",
+      "sasanana"
+    ],
+    "score": 0.687,
+    "start": 216,
+    "end": 281,
+    "original": "सर्व मंगल मांगो।\nसर्व कल्याण पाओ।\nप्रदानं सर्व च।\nजय मंगेश।\nओमकार",
+    "replacement": "सर्वमङ्गलमाङ्गल्यं सर्वकल्याणकारकम।\nप्रधानं सर्वधर्माणां जैनं जयति शासनम॥",
+    "segments": [
+      3,
+      4
+    ],
+    "time_start": 60.96,
+    "time_end": 84.0
+  }
+]

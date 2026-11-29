@@ -1,0 +1,26 @@
+[
+  {
+    "passage_id": "sarva-mangala-mangalyam",
+    "title": "Mangalacharan — Sarva Mangala Mangalyam",
+    "words": [
+      "sarvanangalanangalyan",
+      "sarvakalyanakarakana",
+      "pradanan",
+      "sarvadarnanan",
+      "jenan",
+      "jayati",
+      "sasanana"
+    ],
+    "score": 0.652,
+    "start": 33,
+    "end": 94,
+    "original": "मंगल।\nसर्व मंगल मांगल्ये सर्व ज्ञान प्रदायिने।\nधन धन धन जय जय",
+    "replacement": "सर्वमङ्गलमाङ्गल्यं सर्वकल्याणकारकम।\nप्रधानं सर्वधर्माणां जैनं जयति शासनम॥",
+    "segments": [
+      0,
+      1
+    ],
+    "time_start": 6.05,
+    "time_end": 33.7
+  }
+]

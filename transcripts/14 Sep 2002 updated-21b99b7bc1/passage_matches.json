@@ -1,0 +1,131 @@
+[
+  {
+    "passage_id": "namokar-mantra",
+    "title": "Namokar mantra",
+    "words": [
+      "nano",
+      "arihantanan",
+      "nano",
+      "sidanan",
+      "nano",
+      "ayariyanan",
+      "nano",
+      "uvajayanan",
+      "nano",
+      "loe",
+      "sava",
+      "sahunan"
+    ],
+    "score": 0.727,
+    "start": 0,
+    "end": 61,
+    "original": "नमो अजंता नमो सुता।\nनमो आयरिया नमो उज्जा।\nनमो लोई सौगानी।\nनमो",
+    "replacement": "णमो अरिहंताणं\nणमो सिद्धाणं\nणमो आयरियाणं\nणमो उवज्झायाणं\nणमो लोए सव्व साहूणं",
+    "segments": [
+      0
+    ],
+    "time_start": 16.77,
+    "time_end": 37.89
+  },
+  {
+    "passage_id": "samayasara-mangalacharana",
+    "title": "Samaysar mangalacharan",
+    "words": [
+      "nanah",
+      "sanayasaraya",
+      "svanubutya",
+      "cakasate",
+      "citsvabavaya",
+      "bavaya",
+      "sarvabavantaracide"
+    ],
+    "score": 0.787,
+    "start": 62,
+    "end": 139,
+    "original": "समय साराय।\nस्वानुभूति चक्षुस।\nकिम् स्वभावाय भावाय सर्वभावः। मंगलं भगवान् देव।",
+    "replacement": "नमः समयसाराय स्वानुभूत्या चकासते ।\nचित्स्वभावाय भावाय सर्वभावान्तरच्छिदे",
+    "segments": [
+      0,
+      1
+    ],
+    "time_start": 16.77,
+    "time_end": 48.67
+  },
+  {
+    "passage_id": "mangalam-bhagavan-viro",
+    "title": "Mangalacharan — Mangalam Bhagavan Viro",
+    "words": [
+      "nangalan",
+      "bagavana",
+      "viro",
+      "nangalan",
+      "gotano",
+      "gani",
+      "nangalan",
+      "kundakundaryo",
+      "jenadarnostu",
+      "nangalan"
+    ],
+    "score": 0.808,
+    "start": 140,
+    "end": 199,
+    "original": "मंगलम गौतमो मंगलम। मंगलम कुंद कुंदारो। जयन् धर्मस्तु मंगलम।",
+    "replacement": "मंगलं भगवान वीरो, मंगलं गौतमो गणी।\nमंगलं कुन्दकुन्दार्यो, जैनधर्मोऽस्तु मंगलम्॥",
+    "segments": [
+      2
+    ],
+    "time_start": 48.67,
+    "time_end": 59.71
+  },
+  {
+    "passage_id": "sarva-mangala-mangalyam",
+    "title": "Mangalacharan — Sarva Mangala Mangalyam",
+    "words": [
+      "sarvanangalanangalyan",
+      "sarvakalyanakarakana",
+      "pradanan",
+      "sarvadarnanan",
+      "jenan",
+      "jayati",
+      "sasanana"
+    ],
+    "score": 0.859,
+    "start": 200,
+    "end": 286,
+    "original": "सर्व मंगल मांगल्यम।\nसर्व कल्याण कारको।\nप्रधानं सर्वधम्मम।\nजय धर्म जय पुरुषोत्तम।\nओमकार",
+    "replacement": "सर्वमङ्गलमाङ्गल्यं सर्वकल्याणकारकम।\nप्रधानं सर्वधर्माणां जैनं जयति शासनम॥",
+    "segments": [
+      3
+    ],
+    "time_start": 59.71,
+    "time_end": 77.28
+  },
+  {
+    "passage_id": "omkara-bindu-samyuktam",
+    "title": "Omkar bindu sainyuktam",
+    "words": [
+      "onkarabindusanyuktan",
+      "nityan",
+      "dyayanti",
+      "yoginah",
+      "kanadan",
+      "noksadan",
+      "ceva",
+      "onkaraya",
+      "nano",
+      "nanah"
+    ],
+    "score": 0.812,
+    "start": 287,
+    "end": 359,
+    "original": "बिंदु समर्थम।\nनित्यं ध्यान योगिनो कामदं मोक्षदं च। ओंकारा। नमो नमः।\nदत्त",
+    "replacement": "ॐकारबिन्दुसंयुक्तं नित्यं ध्यायन्ति योगिनः।\nकामदं मोक्षदं चैव ॐकाराय नमो नमः",
+    "segments": [
+      3,
+      4,
+      5
+    ],
+    "time_start": 59.71,
+    "time_end": 107.46
+  }
+]

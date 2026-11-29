@@ -19022,9 +19022,9 @@
   "date": "2001-01-10",
   "published": [
    {
-    "title": "Swanubhuti Darshan 127 10 Jan 2001",
-    "minutes": 45,
-    "views": 104,
+    "title": "Swanubhuti Darshan Q 127, 10 Jan 2001",
+    "minutes": 46,
+    "views": 144,
     "uploaded": "",
     "scripture": "Swanubhuti Darshan"
    }
@@ -19033,11 +19033,9 @@
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "HSplyipbO9o",
+    "youtube_id": "QLBDoa5jM6Y",
     "location": "",
-    "source": "channel listing",
-    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
-    "series": "Swanubhuti Darshan - 1"
+    "source": "channel listing"
    }
   ],
   "audio": [
@@ -19056,10 +19054,10 @@
   "date": "2001-01-11",
   "published": [
    {
-    "title": "Swanubhuti Darshan 472, 473, 11 Jan 2001",
-    "minutes": 47,
-    "views": 186,
-    "uploaded": "2021-09-13",
+    "title": "Swanubhuti Darshan Q 472 , 473, 11 Jan 2001",
+    "minutes": 46,
+    "views": 157,
+    "uploaded": "",
     "scripture": "Swanubhuti Darshan"
    }
   ],
@@ -19067,11 +19065,9 @@
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "1g3AlUok6n8",
+    "youtube_id": "pG6VRE5djzY",
     "location": "",
-    "source": "channel listing",
-    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
-    "series": "Swanubhuti Darshan - 1"
+    "source": "channel listing"
    }
   ],
   "processed": false,
@@ -19090,10 +19086,10 @@
   "date": "2001-01-12",
   "published": [
    {
-    "title": "Swanubhuti Darshan 502, 12 Jan 2001",
+    "title": "Swanubhuti Darshan Q 502, Dhyan, Imp, 12 Jan 2001",
     "minutes": 48,
-    "views": 143,
-    "uploaded": "2021-09-14",
+    "views": 211,
+    "uploaded": "",
     "scripture": "Swanubhuti Darshan"
    }
   ],
@@ -19101,11 +19097,9 @@
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "7ZTkuBzOQSI",
+    "youtube_id": "oUbip3PMHXg",
     "location": "",
-    "source": "channel listing",
-    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
-    "series": "Swanubhuti Darshan - 1"
+    "source": "channel listing"
    }
   ],
   "processed": false,
@@ -19129,6 +19123,13 @@
     "views": 156,
     "uploaded": "2021-09-15",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan Q 355, part 1, 13 Jan 2001",
+    "minutes": 48,
+    "views": 139,
+    "uploaded": "",
+    "scripture": "Swanubhuti Darshan"
    }
   ],
   "catalogued": [
@@ -19140,6 +19141,13 @@
     "source": "channel listing",
     "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
     "series": "Swanubhuti Darshan - 1"
+   },
+   {
+    "scripture": "Swanubhuti Darshan",
+    "reference": "",
+    "youtube_id": "tvFHaDLANxc",
+    "location": "",
+    "source": "channel listing"
    }
   ],
   "processed": false,
@@ -19163,6 +19171,13 @@
     "views": 159,
     "uploaded": "2021-09-16",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan Q 355, Part 2, 14 Jan 2001",
+    "minutes": 54,
+    "views": 91,
+    "uploaded": "",
+    "scripture": "Swanubhuti Darshan"
    }
   ],
   "catalogued": [
@@ -19174,6 +19189,13 @@
     "source": "channel listing",
     "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
     "series": "Swanubhuti Darshan - 1"
+   },
+   {
+    "scripture": "Swanubhuti Darshan",
+    "reference": "",
+    "youtube_id": "myTHMAVakgE",
+    "location": "",
+    "source": "channel listing"
    }
   ],
   "processed": false,
@@ -19197,6 +19219,15 @@
     "views": 234,
     "uploaded": "2021-09-17",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan Q 516, Part 1, 15 Jan 2001",
+    "minutes": 0,
+    "views": 0,
+    "uploaded": "",
+    "scripture": "Swanubhuti Darshan",
+    "superseded_by": "ZY3OmCiDPRA",
+    "superseded_reason": "not yet premiered"
    }
   ],
   "catalogued": [
@@ -19208,6 +19239,13 @@
     "source": "channel listing",
     "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
     "series": "Swanubhuti Darshan - 1"
+   },
+   {
+    "scripture": "Swanubhuti Darshan",
+    "reference": "",
+    "youtube_id": "DZJ7voAUlSo",
+    "location": "",
+    "source": "channel listing"
    }
   ],
   "processed": false,

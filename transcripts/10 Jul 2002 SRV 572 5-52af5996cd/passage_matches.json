@@ -1,0 +1,29 @@
+[
+  {
+    "passage_id": "mangalam-bhagavan-viro",
+    "title": "Mangalacharan — Mangalam Bhagavan Viro",
+    "words": [
+      "nangalan",
+      "bagavana",
+      "viro",
+      "nangalan",
+      "gotano",
+      "gani",
+      "nangalan",
+      "kundakundaryo",
+      "jenadarnostu",
+      "nangalan"
+    ],
+    "score": 0.738,
+    "start": 167,
+    "end": 248,
+    "original": "भावान्वितश्च।\nमङ्गलं भगवान्।\nमङ्गलं भगवान्।\nमंगलम पुण्य तुल्य।\nजय धर्मस्तु मंगलम।",
+    "replacement": "मंगलं भगवान वीरो, मंगलं गौतमो गणी।\nमंगलं कुन्दकुन्दार्यो, जैनधर्मोऽस्तु मंगलम्॥",
+    "segments": [
+      2,
+      3
+    ],
+    "time_start": 32.42,
+    "time_end": 59.75
+  }
+]
