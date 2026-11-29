@@ -549,6 +549,29 @@
      Called again after every in-page navigation. Following a link does not
      reload the document, it swaps what is in <main>, so anything that only
      runs when the script first loads never runs again. */
+  /* A chapter plays its moment here rather than following its link to
+     YouTube. One listener on the document, so it needs nothing from bind():
+     the chapters are found at the moment of the click, on whatever page is
+     in <main> by then. */
+  document.addEventListener("click", function (ev) {
+    if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey ||
+        ev.shiftKey || ev.altKey) return;
+    var a = ev.target.closest && ev.target.closest("ol.chapters a[data-at]");
+    if (!a || !holder) return;
+    ev.preventDefault();
+    var at = parseInt(a.getAttribute("data-at"), 10) || 0;
+    if (playingId === holder.getAttribute("data-youtube") && player && player.seekTo) {
+      player.seekTo(at, true);
+      player.playVideo();
+    } else {
+      play(true, at);
+    }
+    var box = holder.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight) {
+      holder.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  });
+
   function resumeFromHash() {
     var at = /^#at([0-9]+)$/.exec(location.hash || "");
     if (!at || !holder) return;

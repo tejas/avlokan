@@ -299,6 +299,7 @@ def shell(title: str, body: str, *, depth: int = 0, description: str = "",
 
 
 IMAGES = CONFIG / "images"
+FONTS = CONFIG / "fonts"
 
 
 def cover(name: str, depth: int = 0) -> str:
@@ -867,6 +868,116 @@ def sitting_slug(s: dict[str, Any]) -> str:
     return base if s["part"] == 1 else f'{base}-{s["part"]}'
 
 
+# --------------------------------------------------------------------------
+# the description and chapters written for each YouTube upload
+# --------------------------------------------------------------------------
+# Written and approved in the studio, which keeps them in the private library
+# database. The site cannot depend on that file — a clone of this repository
+# has to build the same pages — so what is shown is copied out into
+# DESCRIPTIONS_FILE on each build that can see the library, and read back from
+# there on any build that cannot.
+LIBRARY_DB = Path.home() / "Avlokan" / "library.db"
+DESCRIPTIONS_FILE = CONFIG / "descriptions.json"
+# What the owner approved (publish_final) is shown first. Where there is none,
+# the newest machine draft is shown, labelled "draft" on the page: Tejas's
+# decision, 29 November 2026, when nothing had been approved yet. Only the
+# description and chapters — a draft also carries notes for the owner
+# (garbled stretches, remarks he may not want mentioned) and an image brief,
+# and those never leave the library. Set this False to show approved ones
+# only; `--drafts` shows them for one local build without writing the file.
+SHOW_DRAFT_DESCRIPTIONS = True
+DESCRIPTIONS: dict[str, dict[str, Any]] = {}
+
+
+def library_descriptions(drafts: bool) -> dict[str, dict[str, Any]] | None:
+    """By YouTube id, from the library, or None when it is not on this machine.
+
+    Keyed by the video and not by the sitting's date or slug because chapter
+    times are times in one particular upload. A sitting whose page plays a
+    different upload of it gets nothing rather than chapters that point at
+    the wrong moments. Only the public fields are read: a draft's `flags` and
+    `image_brief` are notes for the owner and never leave the library."""
+    if not LIBRARY_DB.exists():
+        return None
+    import sqlite3
+    con = sqlite3.connect(f"file:{LIBRARY_DB}?mode=ro", uri=True)
+    try:
+        out: dict[str, dict[str, Any]] = {}
+        rows = con.execute(
+            "SELECT p.youtube_id, f.description, f.chapters_json FROM publish_final f "
+            "JOIN pravachan p ON p.id = f.pravachan_id WHERE p.youtube_id IS NOT NULL")
+        for yt, description, chapters in rows:
+            out[yt] = {"description": description, "chapters": json.loads(chapters),
+                       "approved": True}
+        if drafts:
+            rows = con.execute(
+                "SELECT p.youtube_id, d.payload_json FROM publish_draft d "
+                "JOIN pravachan p ON p.id = d.pravachan_id "
+                "WHERE p.youtube_id IS NOT NULL AND d.kind = 'chapters_description' "
+                "AND d.id = (SELECT MAX(id) FROM publish_draft "
+                "            WHERE pravachan_id = d.pravachan_id AND kind = d.kind)")
+            for yt, payload in rows:
+                if yt in out:
+                    continue
+                draft = json.loads(payload)
+                out[yt] = {"description": draft.get("description") or "",
+                           "chapters": draft.get("chapters") or [], "approved": False}
+    finally:
+        con.close()
+    for item in out.values():
+        item["chapters"] = [{"start_s": int(float(c["start_s"])), "title": str(c["title"])}
+                            for c in item["chapters"]
+                            if c.get("title") and c.get("start_s") is not None]
+    return out
+
+
+def description_paragraphs(text: str) -> list[str]:
+    """The description as paragraphs, without the YouTube sign-off.
+
+    Every description ends with a line of emoji labels — speaker, place,
+    date, text — for a viewer on YouTube who has nothing else. Here the page
+    says all of that above the video already, so it would be said twice."""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    if paras and paras[-1].startswith("\U0001f399"):
+        paras.pop()
+    return paras
+
+
+def about_section(s: dict[str, Any]) -> str:
+    youtube = s.get("youtube_id")
+    item = DESCRIPTIONS.get(youtube or "")
+    if not item or youtube in REFUSED:
+        return ""
+    paras = description_paragraphs(item["description"])
+    chapters = item["chapters"]
+    if not paras and not chapters:
+        return ""
+    out = ['<section class="about" lang="en" aria-labelledby="about-h">',
+           '<h2 id="about-h">In this sitting'
+           + ('' if item["approved"] else ' <span class="draft">draft</span>')
+           + '</h2>']
+    if paras:
+        out.append(f'<div class="description"><p>{e(paras[0])}</p></div>')
+    if chapters:
+        # A link to the moment on YouTube, so it works with no script at all;
+        # with script it plays the moment here instead (see `chapter` in JS).
+        out.append('<ol class="chapters">')
+        for c in chapters:
+            at = c["start_s"]
+            out.append(
+                f'<li><a href="https://www.youtube.com/watch?v={e(youtube)}&amp;t={at}s" '
+                f'data-at="{at}"><span class="at">{fmt_hms(at)}</span>'
+                f'<span class="what">{e(c["title"])}</span></a></li>')
+        out.append('</ol>')
+    if len(paras) > 1:
+        out.append('<details><summary>Read the full description</summary>'
+                   '<div class="description">'
+                   + "".join(f'<p>{e(p)}</p>' for p in paras[1:])
+                   + '</div></details>')
+    out.append('</section>')
+    return "\n".join(out)
+
+
 def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int = 1) -> str:
     date, scripture = s["date"], s["scripture"]
     reference, location = shown_reference(s, s["scripture"]), s["location"]
@@ -1032,11 +1143,20 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
     # With a timed transcript the two belong together: the line being spoken is
     # highlighted, and scrolling to read it should not carry the recording off
     # the screen. Everything above stays full width.
+    about = about_section(s)
     if blocks:
         bits.append('<div class="watch">')
         bits.append('<div class="stage">' + "\n".join(stage) + '</div>')
+        # The description heads the column the transcript is in: beside the
+        # recording on a wide screen, directly under it on a phone. In the
+        # stage it would make a sticky column taller than the screen.
+        bits.append('<div class="side">')
+        if about:
+            bits.append(about)
     else:
         bits.extend(stage)
+        if about:
+            bits.append(about)
 
     if blocks:
         bits.append('<section class="transcript" id="transcript">')
@@ -1059,7 +1179,7 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
                 f'<span class="t">{fmt_hms(b["start"])}</span>'
                 f'<span class="w">{e(b["text"]).replace(chr(10), "<br>")}</span></p>'
             )
-        bits.append("</div></section></div>")
+        bits.append("</div></section></div></div>")
     elif job and job["transcript"].exists():
         text = job["transcript"].read_text(encoding="utf-8", errors="replace")
         bits.append('<section class="transcript"><h2>Transcript</h2><div class="blocks">')
@@ -2059,29 +2179,42 @@ CSS = """/* ====================================================================
    nothing to reinstall in five years.
    ========================================================================== */
 :root{
-  /* colour */
-  --c-ink:#1a1a18;          /* body text                */
-  --c-ink-soft:#3a3a35;     /* quotations               */
-  --c-muted:#6b6b64;        /* secondary text           */
-  --c-line:#e3e3dc;         /* rules and borders        */
-  --c-bg:#fbfbf9;           /* page                     */
-  --c-surface:#ffffff;      /* raised areas             */
-  --c-accent:#2f5fa8;       /* links, active state      */
-  --c-accent-ink:#ffffff;   /* text on accent           */
-  --c-mark:#fbeec4;         /* the line now playing     */
-  --c-hover:#f2f2ec;
+  /* colour — the Avlokan Studio palette (studio/web/src/index.css), written
+     as hex rather than the studio's oklch: oklch is ignored outright by the
+     older browsers on televisions, which is where many listeners watch, and
+     an ignored colour falls back to black-on-white and browser-blue links. */
+  --c-ink:#2e241d;          /* body text                */
+  --c-ink-soft:#362c24;     /* quotations               */
+  --c-muted:#6c6158;        /* secondary text           */
+  --c-line:#ddd6cd;         /* rules and borders        */
+  --c-input:#d6d0c6;        /* the edge of a control    */
+  --c-bg:#f9f6f1;           /* page                     */
+  --c-surface:#fdfcf8;      /* cards and raised areas   */
+  --c-subtle:#efeae2;       /* quiet fills: tags, wells */
+  --c-accent:#743b1f;       /* links, active state      */
+  --c-accent-ink:#fbf8f1;   /* text on accent           */
+  --c-ring:#a77254;         /* keyboard focus           */
+  --c-mark:#fee5b3;         /* the line now playing     */
+  --c-hover:#efe3d3;
   --c-letterbox:#000;       /* behind the video frame   */
-  --c-have:#2f7a4f;         /* published and playable   */
-  --c-unpublished:#b07d2b;  /* recorded, not published  */
-  --c-missing:#b0b0a8;      /* no recording at all      */
-  --c-offsite:#6b6b64;      /* published, but only YouTube will play it */
-  --c-hand:#8a6a2f;         /* his own emphasis marks, in his written list */
+  --c-have:#33854a;         /* published and playable   */
+  --c-unpublished:#a8741f;  /* recorded, not published  */
+  --c-missing:#b3aca2;      /* no recording at all      */
+  --c-offsite:#6c6158;      /* published, but only YouTube will play it */
+  --c-hand:#8a5a2a;         /* his own emphasis marks, in his written list */
+  --shadow-card:0 1px 2px rgba(46,36,29,.06);
+  --shadow-float:0 6px 28px rgba(0,0,0,.28);
 
   /* type */
-  --font-body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
-  --font-indic:"Noto Sans Gujarati","Noto Sans Devanagari",var(--font-body);
+  /* The studio's faces, served with the site (see the @font-face rules
+     below). Until they arrive, and if they never do, the nearest system faces
+     stand in; Iowan Old Style on Apple devices is close kin to Newsreader. */
+  --font-body:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --font-head:"Newsreader","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --font-indic:"Noto Serif Devanagari","Noto Serif Gujarati","Noto Sans Devanagari",
+   "Noto Sans Gujarati","Kohinoor Devanagari",var(--font-body);
   --size-xs:.75rem; --size-sm:.85rem; --size-md:.95rem; --size-base:1.0625rem;
-  --size-lg:1.25rem; --size-xl:1.5rem;
+  --size-lg:1.3rem; --size-xl:1.5rem; --size-2xl:1.85rem;
   /* Gujarati and Devanagari carry more strokes in the same square than Latin
      does, and matras sit above and below the line. Set at the size the Latin
      text is, they read smaller than it and the conjuncts close up. The book
@@ -2097,7 +2230,8 @@ CSS = """/* ====================================================================
   --s-5:1.5rem; --s-6:2rem; --s-7:3rem; --s-8:5rem;
 
   /* shape and layout */
-  --radius:3px;
+  --radius:.5rem;           /* buttons, fields, the video */
+  --radius-card:.75rem;     /* cards                    */
   --measure:46rem;          /* reading column           */
   --measure-watch:76rem;    /* wider, for a transcript beside its video */
   --measure-book:68rem;     /* the book, beside its index */
@@ -2112,16 +2246,45 @@ CSS = """/* ====================================================================
   --underline-offset:2px;
 }
 
+/* Dark, when the device asks for it — the studio's dark palette. There is no
+   switch on the page: a switch needs script and a stored choice, and the
+   device setting is already the reader's choice. */
+@media (prefers-color-scheme:dark){
+  :root{
+    --c-ink:#e5e1da; --c-ink-soft:#e1ddd7; --c-muted:#9d9488; --c-line:#39312b;
+    --c-input:#433b35; --c-bg:#18130e; --c-surface:#211a15; --c-subtle:#2c251f;
+    --c-accent:#ddae77; --c-accent-ink:#1d140d; --c-ring:#9e7853;
+    --c-mark:#47300c; --c-hover:#372b21; --c-have:#69ba7c;
+    --c-unpublished:#d4a24c; --c-missing:#5d554d; --c-offsite:#9d9488;
+    --c-hand:#d0a46c; --shadow-card:none;
+  }
+}
+:root{color-scheme:light dark}
+
+/* ---------- the studio's typefaces ----------
+   Served from here, not from Google: a page that fetches its fonts from a
+   third party contacts that party every time it is opened, and stops looking
+   right the day the service changes. Each file is fetched only when the page
+   has characters in its range. Licences in avlokan/fonts/README.txt. */
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inter-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Newsreader";font-style:normal;font-weight:500 600;font-display:swap;src:url(fonts/newsreader-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:"Newsreader";font-style:normal;font-weight:500 600;font-display:swap;src:url(fonts/newsreader-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Noto Serif Devanagari";font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/noto-serif-devanagari-devanagari.woff2) format("woff2");unicode-range:U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF, U+11B00-11B0A}
+
 /* ---------- base ---------- */
 *{box-sizing:border-box}
 body{margin:0;background:var(--c-bg);color:var(--c-ink);
- font:var(--weight-normal) var(--size-base)/var(--leading-body) var(--font-body)}
+ font:var(--weight-normal) var(--size-base)/var(--leading-body) var(--font-body);
+ -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 main{max-width:var(--measure);margin:0 auto;padding:var(--s-5) var(--s-4) var(--s-8)}
 main.watching{max-width:var(--measure-watch)}
-a{color:var(--c-accent)}
-h1{font-size:var(--size-xl);line-height:var(--leading-tight);margin:var(--s-5) 0 var(--s-1)}
-h2{font-size:var(--size-lg);margin:var(--s-6) 0 var(--s-2)}
-:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}
+a{color:var(--c-accent);text-underline-offset:var(--underline-offset);
+ text-decoration-thickness:1px}
+h1,h2,h3{font-family:var(--font-head);font-weight:var(--weight-bold);letter-spacing:-.01em}
+h1{font-size:var(--size-2xl);line-height:var(--leading-tight);margin:var(--s-5) 0 var(--s-1)}
+h2{font-size:var(--size-lg);line-height:var(--leading-tight);margin:var(--s-6) 0 var(--s-2)}
+:focus-visible{outline:2px solid var(--c-ring);outline-offset:2px}
 
 /* ---------- text roles ---------- */
 .tagline,.meta,.sub,.muted,.note{color:var(--c-muted);font-size:var(--size-sm)}
@@ -2131,13 +2294,24 @@ h2{font-size:var(--size-lg);margin:var(--s-6) 0 var(--s-2)}
 /* ---------- masthead, crumbs, footer ---------- */
 .masthead{display:flex;gap:var(--s-3);align-items:baseline;flex-wrap:wrap;
  padding:var(--s-4);border-bottom:var(--border);max-width:var(--measure);margin:0 auto}
-.wordmark{font-weight:var(--weight-bold);letter-spacing:var(--track-caps);
- text-transform:uppercase;text-decoration:none;color:var(--c-ink)}
+.wordmark{font-family:var(--font-head);font-size:var(--size-xl);
+ font-weight:var(--weight-bold);letter-spacing:-.01em;line-height:1;
+ text-decoration:none;color:var(--c-ink)}
 /* The sections wrap as a group. Laid out as loose children of the masthead
    they wrapped one at a time, and the fifth section — the marked sittings —
    was enough to push `About` onto a line of its own. */
-.sitenav{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-3)}
-.navlink{font-size:var(--size-sm)}
+.sitenav{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--s-1)}
+/* The studio's ghost buttons: no box until the pointer is on one. */
+.navlink{font-size:var(--size-sm);color:var(--c-muted);text-decoration:none;
+ padding:var(--s-1) var(--s-3);border-radius:var(--radius)}
+.navlink:hover{background:var(--c-hover);color:var(--c-ink)}
+/* On a phone the sections drop to their own line; pulled left by their own
+   padding so the words line up with the wordmark above them. */
+@media (max-width:34rem){.sitenav{margin-left:calc(-1 * var(--s-3));width:100%}}
+/* Small capitals labelling a list are a label, not a heading to be read: they
+   keep the reading face rather than the serif. */
+.recent h2,.book-index h2,.review h2,nav.jump .jump-label{font-family:var(--font-body);
+ letter-spacing:var(--track-caps)}
 .crumbs{margin:var(--s-3) 0 var(--s-1);font-size:var(--size-sm)}
 .crumbs ol{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s-1);margin:0;padding:0}
 .crumbs li+li::before{content:"/";color:var(--c-line);margin-right:var(--s-1)}
@@ -2148,19 +2322,26 @@ footer{max-width:var(--measure);margin:0 auto;padding:var(--s-5) var(--s-4) var(
  border-top:var(--border);color:var(--c-muted);font-size:var(--size-sm)}
 
 /* ---------- controls ---------- */
-.btn{font:inherit;font-size:var(--size-sm);padding:var(--s-1) var(--s-3);
- border:var(--border);border-radius:var(--radius);background:var(--c-surface);
- color:var(--c-ink);cursor:pointer}
-.btn:hover{background:var(--c-hover)}
-.btn[aria-pressed=true]{background:var(--c-ink);color:var(--c-accent-ink);border-color:var(--c-ink)}
+/* The studio's outline button, and its primary one for a control that is on.
+   Every button on the site shares these, so they are listed once here. */
+.btn,.toolbar button,.heard-toggle,.recent .forget,.fix button,.review button{
+ font:inherit;font-size:var(--size-sm);font-weight:var(--weight-medium);
+ min-height:2.25rem;padding:var(--s-1) var(--s-4);display:inline-flex;
+ align-items:center;justify-content:center;gap:var(--s-2);
+ border:1px solid var(--c-input);border-radius:var(--radius);
+ background:var(--c-surface);color:var(--c-ink);cursor:pointer;
+ box-shadow:0 1px 1px rgba(0,0,0,.04);transition:background .12s,color .12s}
+.btn:hover,.toolbar button:hover,.heard-toggle:hover,.recent .forget:hover,
+.fix button:hover{background:var(--c-hover);color:var(--c-ink)}
+.btn[aria-pressed=true],.toolbar button[aria-pressed=true],
+.fix button[type=submit],.review button{background:var(--c-accent);
+ color:var(--c-accent-ink);border-color:var(--c-accent)}
+.btn[aria-pressed=true]:hover,.toolbar button[aria-pressed=true]:hover,
+.fix button[type=submit]:hover,.review button:hover{opacity:.9;
+ background:var(--c-accent);color:var(--c-accent-ink)}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:var(--s-2);flex-wrap:wrap;
  align-items:center;background:var(--c-bg);border-bottom:var(--border);
  padding:var(--s-2) 0;margin-bottom:var(--s-3)}
-.toolbar button{font:inherit;font-size:var(--size-sm);padding:var(--s-1) var(--s-3);
- border:var(--border);border-radius:var(--radius);background:var(--c-surface);
- color:var(--c-ink);cursor:pointer}
-.toolbar button[aria-pressed=true]{background:var(--c-ink);color:var(--c-accent-ink);
- border-color:var(--c-ink)}
 
 /* ---------- index and listings ---------- */
 ul.texts{list-style:none;padding:0;margin:var(--s-5) 0;display:grid;gap:var(--s-5) var(--s-4);
@@ -2168,17 +2349,25 @@ ul.texts{list-style:none;padding:0;margin:var(--s-5) 0;display:grid;gap:var(--s-
 ul.texts a{display:block;text-decoration:none;color:inherit}
 ul.texts .cover{display:block;width:100%;height:auto;aspect-ratio:780/1080;object-fit:cover;
  background:var(--c-hover);border:var(--border);border-radius:var(--radius)}
-ul.texts a:hover .cover{border-color:var(--c-accent)}
+ul.texts .cover{box-shadow:var(--shadow-card);transition:box-shadow .15s,transform .15s}
+ul.texts a:hover .cover{border-color:var(--c-ring);
+ box-shadow:0 4px 14px rgba(46,36,29,.14)}
 ul.texts .cover-none{aspect-ratio:780/1080}
-ul.texts .name{display:block;margin-top:var(--s-2);color:var(--c-accent);
+ul.texts .name{display:block;margin-top:var(--s-2);color:var(--c-ink);
+ font-family:var(--font-head);font-size:var(--size-lg);font-weight:var(--weight-bold);
  line-height:var(--leading-tight)}
+ul.texts a:hover .name{color:var(--c-accent)}
 ul.texts .sub{display:block;margin-top:var(--s-1);color:var(--c-muted);font-size:var(--size-sm)}
 .text-head{display:flex;gap:var(--s-5);align-items:flex-start;margin:var(--s-5) 0 var(--s-4)}
 .text-head .cover{flex:none;width:var(--w-cover);height:auto;border:var(--border);
  border-radius:var(--radius)}
 .text-head h1{margin-top:0}
-nav.series{margin:var(--s-5) 0;padding:var(--s-3) var(--s-4);background:var(--c-surface);
- border:var(--border);border-radius:var(--radius)}
+/* Cards, as the studio draws them: a fine border, a larger radius than a
+   control, and the faintest shadow. */
+nav.series,p.unpublished,.video.elsewhere,p.marked,.fix,section.about{
+ background:var(--c-surface);border:var(--border);border-radius:var(--radius-card);
+ box-shadow:var(--shadow-card)}
+nav.series{margin:var(--s-5) 0;padding:var(--s-4) var(--s-5)}
 nav.series .meta{margin:0}
 nav.series .where{color:var(--c-ink);font-weight:var(--weight-medium)}
 nav.series .links{display:flex;justify-content:space-between;gap:var(--s-4);margin:var(--s-2) 0 0}
@@ -2189,8 +2378,11 @@ nav.series ol{margin:var(--s-2) 0 0;padding-left:var(--s-5);font-size:var(--size
 nav.series li{margin:var(--s-1) 0}
 form.find{display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;
  margin:var(--s-5) 0 var(--s-3)}
-form.find input[type=search]{flex:1;min-width:16rem;font:inherit;padding:var(--s-2) var(--s-3);
- border:var(--border);border-radius:var(--radius);background:var(--c-surface);color:var(--c-ink)}
+form.find input[type=search]{flex:1;min-width:16rem;font:inherit;min-height:2.5rem;
+ padding:var(--s-2) var(--s-3);border:1px solid var(--c-input);border-radius:var(--radius);
+ background:var(--c-surface);color:var(--c-ink);box-shadow:0 1px 1px rgba(0,0,0,.04)}
+form.find input[type=search]:focus{outline:none;border-color:var(--c-ring);
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--c-ring) 35%,transparent)}
 form.find label{font-size:var(--size-sm);color:var(--c-muted);display:flex;
  align-items:center;gap:var(--s-2)}
 ul.results{list-style:none;padding:0;margin:var(--s-4) 0}
@@ -2202,10 +2394,11 @@ ul.results .guj{font-family:var(--font-indic);line-height:var(--leading-indic);
 ul.results div{font-size:var(--size-sm);margin-top:var(--s-1)}
 .block:target .w{background:var(--c-mark)}
 nav.jump{margin:var(--s-4) 0 var(--s-6);line-height:2.1}
-nav.jump a{display:inline-block;padding:var(--s-1) var(--s-3);margin:0 var(--s-1) var(--s-1) 0;
- border:var(--border);border-radius:var(--radius);text-decoration:none;
- font-size:var(--size-sm);color:var(--c-accent);background:var(--c-surface)}
-nav.jump a:hover{background:var(--c-hover);border-color:var(--c-accent)}
+nav.jump a{display:inline-block;padding:.125rem var(--s-3);margin:0 var(--s-1) var(--s-1) 0;
+ border:var(--border);border-radius:999px;text-decoration:none;
+ font-size:var(--size-sm);font-weight:var(--weight-medium);color:var(--c-ink);
+ background:var(--c-surface)}
+nav.jump a:hover{background:var(--c-hover)}
 nav.jump .jump-label{margin-right:var(--s-2);color:var(--c-muted);
  font-size:var(--size-sm);text-transform:uppercase;letter-spacing:var(--track-caps)}
 nav.jump .yr{color:var(--c-muted);font-size:var(--size-xs)}
@@ -2223,7 +2416,7 @@ nav.jump .yr{color:var(--c-muted);font-size:var(--size-xs)}
 #dock iframe,#dock .dock-frame>div{position:absolute;inset:0;width:100%;height:100%;border:0}
 #dock .dock-bar{display:none}
 #dock.afloat{position:fixed;right:var(--s-4);bottom:var(--s-4);left:auto;top:auto;
- width:min(26rem,84vw);height:auto;aspect-ratio:16/9;box-shadow:0 6px 28px rgba(0,0,0,.28);
+ width:min(26rem,84vw);height:auto;aspect-ratio:16/9;box-shadow:var(--shadow-float);
  border-radius:var(--radius);background:var(--c-letterbox)}
 #dock.afloat .dock-bar{display:flex;position:absolute;top:0;left:0;right:0;
  align-items:center;gap:var(--s-2);margin:0;padding:var(--s-1) var(--s-2);
@@ -2281,7 +2474,6 @@ nav.jump .yr{color:var(--c-muted);font-size:var(--size-xs)}
 .stars{color:var(--c-hand);letter-spacing:.1em;white-space:nowrap}
 td .stars{margin-left:var(--s-1)}
 p.marked{margin:var(--s-3) 0 var(--s-5);padding:var(--s-3) var(--s-4);
- background:var(--c-surface);border:var(--border);border-radius:var(--radius);
  border-left:var(--rule) solid var(--c-hand);font-size:var(--size-sm);
  color:var(--c-ink)}
 p.marked .stars{margin-right:var(--s-2)}
@@ -2301,7 +2493,6 @@ table.marks code{font-size:var(--size-xs);color:var(--c-muted)}
 .offscreen{position:absolute;width:1px;height:1px;overflow:hidden;
  clip-path:inset(50%);white-space:nowrap}
 p.unpublished{margin:var(--s-4) 0;padding:var(--s-3) var(--s-4);
- background:var(--c-surface);border:var(--border);border-radius:var(--radius);
  font-size:var(--size-sm);color:var(--c-ink)}
 .titlepage{text-align:center;font-family:var(--font-indic);
  line-height:var(--leading-indic);margin:var(--s-6) 0;padding-bottom:var(--s-5);
@@ -2333,14 +2524,13 @@ table.listing td{padding:var(--s-1) var(--s-2);border-bottom:var(--border)}
 .video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 /* The play button stands in for the player until it is pressed, so opening a
    page fetches nothing at all — not even a thumbnail. */
-.video.elsewhere{padding-top:0;background:var(--c-surface);border:var(--border);
- display:grid;place-content:center;gap:var(--s-2);padding:var(--s-6) var(--s-4);
+.video.elsewhere{padding-top:0;display:grid;place-content:center;gap:var(--s-2);padding:var(--s-6) var(--s-4);
  text-align:center;color:var(--c-ink)}
 .video.elsewhere p{margin:0;max-width:var(--measure-prose)}
 button.play{position:absolute;inset:0;width:100%;height:100%;border:0;cursor:pointer;
  background:transparent;display:grid;place-items:center}
-button.play:hover .play-mark,button.play:focus-visible .play-mark{background:var(--c-accent)}
-.play-mark{width:4.5rem;height:3.2rem;border-radius:var(--radius);background:#5a5a5a;
+button.play:hover .play-mark,button.play:focus-visible .play-mark{opacity:.88}
+.play-mark{width:4.5rem;height:3.2rem;border-radius:var(--radius-card);background:var(--c-accent);
  display:block;position:relative;transition:background .12s}
 .play-mark::after{content:"";position:absolute;top:50%;left:50%;
  transform:translate(-42%,-50%);border-style:solid;border-width:.62rem 0 .62rem 1.05rem;
@@ -2358,6 +2548,36 @@ button.play:hover .play-mark,button.play:focus-visible .play-mark{background:var
 .block .t[role=button]{cursor:pointer;color:var(--c-accent);text-decoration:underline;
  text-underline-offset:var(--underline-offset)}
 .block.is-marked .w{border-left:var(--rule) solid var(--c-accent);padding-left:var(--s-2)}
+
+/* ---------- about this sitting ----------
+   The description and chapters written for the YouTube upload. The chapters
+   are the way into a long sitting, so they come first and stay open; the
+   description is there for whoever wants it. */
+section.about{margin:var(--s-5) 0;padding:var(--s-4) var(--s-5)}
+.watch .side>section.about:first-child{margin-top:0}
+.watch .side>section.about+.transcript h2{margin-top:var(--s-6)}
+section.about h2{margin:0 0 var(--s-3);font-size:var(--size-lg)}
+section.about .draft{display:inline-block;margin-left:var(--s-2);vertical-align:middle;
+ font-family:var(--font-body);font-size:var(--size-xs);font-weight:var(--weight-medium);
+ letter-spacing:0;padding:0 var(--s-2);border-radius:999px;
+ background:var(--c-subtle);color:var(--c-muted)}
+ol.chapters{list-style:none;margin:0;padding:0;font-size:var(--size-md);
+ line-height:var(--leading-tight)}
+ol.chapters li{border-top:var(--border)}
+ol.chapters li:first-child{border-top:0}
+ol.chapters a{display:flex;gap:var(--s-3);align-items:baseline;padding:var(--s-2) var(--s-2);
+ margin:0 calc(-1 * var(--s-2));border-radius:var(--radius);text-decoration:none;
+ color:var(--c-ink)}
+ol.chapters a:hover{background:var(--c-hover)}
+ol.chapters .at{flex:none;width:var(--w-time);color:var(--c-accent);
+ font-size:var(--size-sm);font-variant-numeric:tabular-nums}
+ol.chapters .what{flex:1;font-family:var(--font-indic);line-height:1.6}
+section.about details{margin-top:var(--s-4);border-top:var(--border);padding-top:var(--s-3)}
+section.about summary{cursor:pointer;color:var(--c-accent);font-size:var(--size-sm);
+ font-weight:var(--weight-medium)}
+section.about .description{margin-top:var(--s-2);line-height:var(--leading-body)}
+section.about .description p{margin:0 0 var(--s-3)}
+section.about .description p:last-child{margin-bottom:0}
 
 /* ---------- prose and quotations ---------- */
 .prose{max-width:var(--measure-prose)}
@@ -2455,10 +2675,7 @@ tr.is-heard td:first-child::before,li.is-heard::before{content:"✓ ";
  color:var(--c-have);font-weight:var(--weight-bold)}
 tr.is-heard a,li.is-heard a{color:var(--c-muted)}
 tr.is-heard a:hover,li.is-heard a:hover{color:var(--c-accent)}
-.heard-toggle{margin-left:var(--s-3);font:inherit;font-size:var(--size-sm);
- padding:var(--s-1) var(--s-3);color:var(--c-muted);background:none;
- border:var(--border);border-radius:var(--radius);cursor:pointer}
-.heard-toggle:hover{color:var(--c-ink);background:var(--c-surface)}
+.heard-toggle{margin-left:var(--s-3);color:var(--c-muted)}
 .heard-toggle[aria-pressed=true]{color:var(--c-have);border-color:var(--c-have)}
 .heard-toggle[aria-pressed=true]::before{content:"✓ "}
 
@@ -2492,10 +2709,7 @@ tr.is-heard a:hover,li.is-heard a:hover{color:var(--c-accent)}
 .recent .muted{font-size:var(--size-sm);color:var(--c-muted)}
 .recent .at{margin-left:auto;font-size:var(--size-sm);color:var(--c-muted);
  font-variant-numeric:tabular-nums;white-space:nowrap}
-.recent .forget{margin-top:var(--s-3);font:inherit;font-size:var(--size-sm);
- padding:var(--s-1) var(--s-3);color:var(--c-muted);background:none;
- border:var(--border);border-radius:var(--radius);cursor:pointer}
-.recent .forget:hover{color:var(--c-ink);background:var(--c-surface)}
+.recent .forget{margin-top:var(--s-3);color:var(--c-muted)}
 
 @media (max-width:34rem){
   .recent .at{margin-left:0;width:100%}
@@ -2530,10 +2744,7 @@ tr.is-heard a:hover,li.is-heard a:hover{color:var(--c-accent)}
  font-size:var(--size-md);line-height:var(--leading-body);color:var(--c-ink);
  background:var(--c-surface);border:var(--border);border-radius:var(--radius);
  resize:vertical}
-.review textarea:focus{outline:2px solid var(--c-accent);outline-offset:1px}
-.review button{font:inherit;font-size:var(--size-md);padding:var(--s-2) var(--s-4);
- border:var(--border);border-radius:var(--radius);background:var(--c-accent);
- border-color:var(--c-accent);color:var(--c-accent-ink);cursor:pointer}
+.review textarea:focus{outline:2px solid var(--c-ring);outline-offset:1px}
 .review .said{margin-left:var(--s-3);font-size:var(--size-sm);color:var(--c-muted)}
 
 /* ---------- the correction form ----------
@@ -2541,8 +2752,7 @@ tr.is-heard a:hover,li.is-heard a:hover{color:var(--c-accent)}
    of the archive, and it should not look like something a reader was meant
    to find. */
 .fix[hidden]{display:none}
-.fix{margin:var(--s-6) 0 0;padding:var(--s-5);background:var(--c-hover);
- border:var(--border);border-radius:var(--radius)}
+.fix{margin:var(--s-6) 0 0;padding:var(--s-5)}
 .fix h2{margin:0 0 var(--s-2);font-size:var(--size-lg)}
 .fix .note{margin:0 0 var(--s-4)}
 .fix label{display:block;margin-bottom:var(--s-3);font-size:var(--size-sm);
@@ -2552,13 +2762,8 @@ tr.is-heard a:hover,li.is-heard a:hover{color:var(--c-accent)}
  text-transform:none;letter-spacing:normal;color:var(--c-ink);
  background:var(--c-surface);border:var(--border);border-radius:var(--radius)}
 .fix textarea{line-height:var(--leading-body);resize:vertical}
-.fix input:focus,.fix textarea:focus{outline:2px solid var(--c-accent);
+.fix input:focus,.fix textarea:focus{outline:2px solid var(--c-ring);
  outline-offset:1px}
-.fix button{font:inherit;font-size:var(--size-md);padding:var(--s-2) var(--s-4);
- border:var(--border);border-radius:var(--radius);background:var(--c-surface);
- color:var(--c-ink);cursor:pointer}
-.fix button[type=submit]{background:var(--c-accent);border-color:var(--c-accent);
- color:var(--c-accent-ink)}
 .fix .said{margin:var(--s-3) 0 0;font-size:var(--size-sm);color:var(--c-muted);
  white-space:pre-wrap;word-break:break-word}
 /* A sitting whose record has been corrected by hand. */
@@ -3122,6 +3327,29 @@ JS = """/* Enhancement only. The page is complete without any of this.
      Called again after every in-page navigation. Following a link does not
      reload the document, it swaps what is in <main>, so anything that only
      runs when the script first loads never runs again. */
+  /* A chapter plays its moment here rather than following its link to
+     YouTube. One listener on the document, so it needs nothing from bind():
+     the chapters are found at the moment of the click, on whatever page is
+     in <main> by then. */
+  document.addEventListener("click", function (ev) {
+    if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey ||
+        ev.shiftKey || ev.altKey) return;
+    var a = ev.target.closest && ev.target.closest("ol.chapters a[data-at]");
+    if (!a || !holder) return;
+    ev.preventDefault();
+    var at = parseInt(a.getAttribute("data-at"), 10) || 0;
+    if (playingId === holder.getAttribute("data-youtube") && player && player.seekTo) {
+      player.seekTo(at, true);
+      player.playVideo();
+    } else {
+      play(true, at);
+    }
+    var box = holder.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight) {
+      holder.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  });
+
   function resumeFromHash() {
     var at = /^#at([0-9]+)$/.exec(location.hash || "");
     if (!at || !holder) return;
@@ -3746,7 +3974,24 @@ SEARCH_JS = """/* Search, entirely in the browser. No server, no index service, 
 # build
 # --------------------------------------------------------------------------
 
-def build(out_dir: Path, outputs: Path) -> dict[str, int]:
+def load_descriptions(drafts: bool, keep: bool) -> None:
+    found = library_descriptions(drafts)
+    DESCRIPTIONS.clear()
+    if found is None:
+        DESCRIPTIONS.update(read_json(DESCRIPTIONS_FILE, {}))
+        return
+    DESCRIPTIONS.update(found)
+    if keep:
+        DESCRIPTIONS_FILE.write_text(
+            json.dumps(dict(sorted(found.items())), ensure_ascii=False, indent=1) + "\n",
+            encoding="utf-8")
+
+
+def build(out_dir: Path, outputs: Path, drafts: bool = False) -> dict[str, int]:
+    # The copy kept in the repository is what a clone builds from, so it
+    # holds exactly what the published site shows: never a one-off look at
+    # the drafts.
+    load_descriptions(drafts or SHOW_DRAFT_DESCRIPTIONS, keep=not drafts)
     master = read_json(CONFIG / "master_index.json", [])
     if not master:
         raise SystemExit("avlokan/master_index.json is missing — build the index first.")
@@ -3916,6 +4161,10 @@ def build(out_dir: Path, outputs: Path) -> dict[str, int]:
         covers.mkdir(parents=True, exist_ok=True)
         for image in IMAGES.glob("*.jpg"):
             shutil.copy2(image, covers / image.name)
+    fonts = out_dir / "assets" / "fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    for face in FONTS.glob("*.woff2"):
+        shutil.copy2(face, fonts / face.name)
     (out_dir / "assets" / "site.css").write_text(CSS, encoding="utf-8")
     (out_dir / "assets" / "site.js").write_text(JS, encoding="utf-8")
     # These scripts are written as ordinary Python strings, where `\b` is a
@@ -3958,9 +4207,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="avlokan-site")
     ap.add_argument("--out", default=str(ROOT / "site"))
     ap.add_argument("--outputs", default=str(OUTPUTS_DEFAULT))
+    ap.add_argument("--drafts", action="store_true",
+                    help="also show unapproved description drafts, for a local look only")
     args = ap.parse_args()
     out = Path(args.out)
-    stats = build(out, Path(args.outputs))
+    if args.drafts and out.resolve() == (ROOT / "site").resolve():
+        raise SystemExit("--drafts is for a look elsewhere: pass --out, not the site itself.")
+    stats = build(out, Path(args.outputs), drafts=args.drafts)
+    shown = sum(1 for v in DESCRIPTIONS.values() if v.get("approved"))
+    print(f"  {len(DESCRIPTIONS)} sitting description(s) available, {shown} approved")
     print(f"built {stats['discourses']} discourse pages across {stats['texts']} texts "
           f"({stats['transcribed']} with transcripts) and {stats['aphorisms']} aphorisms")
     print(f"  {stats['marked']} of them carry a mark he wrote himself")
