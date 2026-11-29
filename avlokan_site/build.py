@@ -1005,7 +1005,9 @@ def library_audio() -> dict[str, dict[str, Any]] | None:
             m = versions.playback_media(con, r["id"])
             if not m or not m["cloud_key"]:
                 continue
-            out[r["site_slug"]] = {"key": m["cloud_key"], "offset_s": versions.offset_s(m)}
+            # The file the transcript was timed on has no offset from itself.
+            off = 0.0 if m["id"] == versions.reference_media_id(con, r["id"]) else versions.offset_s(m)
+            out[r["site_slug"]] = {"key": m["cloud_key"], "offset_s": off}
         return out
     finally:
         con.close()
@@ -1026,7 +1028,7 @@ def load_audio(keep: bool) -> None:
             encoding="utf-8")
 
 
-def listen_section(s: dict[str, Any]) -> str:
+def listen_section(s: dict[str, Any], timed: bool = False, depth: int = 1) -> str:
     """The "Listen (audio only)" control, or "" when there is nothing to play."""
     item = AUDIO.get(sitting_slug(s))
     url = audio_url(MEDIA_BASE, (item or {}).get("key") or "")
@@ -1034,10 +1036,17 @@ def listen_section(s: dict[str, Any]) -> str:
         return ""
     offset = item.get("offset_s")
     attr = "" if offset is None else f' data-offset="{float(offset):g}"'
+    # "Follow along": a full-screen view with the timed transcript moving with
+    # the audio. Needs the lines and a known clock (offset); script un-hides it.
+    follow = ""
+    if timed and offset is not None:
+        follow = '<button type="button" class="listen-follow" hidden>Follow along</button>'
+    art = cover(s["scripture"], depth)
     return (
-        '<div class="listen"><p class="listen-h">Listen (audio only)</p>'
+        f'<div class="listen" data-title="{e(sitting_title(s))}" data-art="{e(art)}" '
+        f'data-sub="{e(pretty_date(s["date"]))}"><p class="listen-h">Listen (audio only)</p>'
         f'<audio class="listen-audio" controls preload="none" src="{e(url)}"{attr}>'
-        f'<a href="{e(url)}">Download the audio</a></audio>'
+        f'<a href="{e(url)}">Download the audio</a></audio>{follow}'
         '<p class="listen-note muted">A small audio copy, for a slow connection or '
         'with the screen off.</p></div>')
 
@@ -1238,11 +1247,10 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
             '&mdash; this sitting is known from the catalogues, but no recording '
             'of it is published and none is listed in the audio archive.</p>')
 
-    listen = listen_section(s)
+    blocks = parse_vtt(job["vtt"]) if job else []
+    listen = listen_section(s, timed=bool(blocks), depth=depth)
     if listen:
         stage.append(listen)
-
-    blocks = parse_vtt(job["vtt"]) if job else []
     passages = (job or {}).get("passages") or []
 
     # With a timed transcript the two belong together: the line being spoken is
@@ -2645,6 +2653,37 @@ button.play:hover .play-mark,button.play:focus-visible .play-mark{opacity:.88}
 .listen-h{margin:0 0 var(--s-2);font-weight:600}
 .listen audio{display:block;width:100%;min-width:0}
 .listen-note{margin:var(--s-2) 0 0;font-size:var(--size-sm)}
+.listen-follow{margin-top:var(--s-3);font:inherit;padding:var(--s-2) var(--s-4);cursor:pointer;
+ background:var(--c-accent);color:var(--c-accent-ink);border:1px solid var(--c-accent);border-radius:var(--radius)}
+.listen-follow[hidden]{display:none}
+/* Follow along: the transcript as lyrics, over the whole screen. */
+body.np-open{overflow:hidden}
+.np{position:fixed;inset:0;z-index:100;background:var(--c-bg);color:var(--c-ink);display:flex;
+ flex-direction:column;min-height:0}
+.np-top{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-bottom:var(--border)}
+.np-art{flex:none;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:var(--radius);
+ border:var(--border)}
+.np-who{flex:1;min-width:0}
+.np-who strong,.np-who span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.np-who span{color:var(--c-muted);font-size:var(--size-sm)}
+.np button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:var(--border);
+ border-radius:var(--radius);padding:var(--s-2) var(--s-3);min-width:2.75rem;min-height:2.75rem}
+.np-lines{flex:1;min-height:0;overflow-y:auto;padding:30vh var(--s-4);margin:0 auto;width:100%;
+ max-width:var(--measure-prose);scroll-behavior:smooth}
+.np-line{margin:0 0 var(--s-5);font-family:var(--font-indic);line-height:1.55;
+ font-size:clamp(1.3rem,4.6vw,1.9rem);opacity:.38;cursor:pointer;transition:opacity .25s}
+.np-line:hover{opacity:.6}
+.np-line.is-now{opacity:1;font-weight:600}
+.np-bar{display:grid;grid-template-columns:auto 1fr auto;gap:var(--s-2) var(--s-3);align-items:center;
+ padding:var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom));border-top:var(--border)}
+.np-bar input[type=range]{width:100%;min-width:0;accent-color:var(--c-accent)}
+.np-bar time{font-variant-numeric:tabular-nums;font-size:var(--size-sm);color:var(--c-muted)}
+.np-btns{grid-column:1/-1;display:flex;justify-content:center;gap:var(--s-3)}
+.np-btns .np-pp{background:var(--c-accent);color:var(--c-accent-ink);border-color:var(--c-accent);min-width:5rem}
+@media (min-width:60rem){
+  .np-art{width:5rem;height:5rem}
+}
+@media (prefers-reduced-motion:reduce){.np-lines{scroll-behavior:auto}.np-line{transition:none}}
 .links{font-size:var(--size-sm)}
 .links a{margin-right:var(--s-4)}
 .transcript .note{margin:var(--s-1) 0 var(--s-4)}
@@ -3006,6 +3045,139 @@ JS = """/* Enhancement only. The page is complete without any of this.
         playingId) stop();
   }, true);
 
+  /* ---- Follow along: the transcript as lyrics ------------------------------
+     Built from the lines already on the page. The audio element stays where
+     it is and keeps playing; this is a second face for it. A line's moment in
+     the audio is its transcript time plus data-offset. */
+  function clock(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x;
+  }
+
+  function openFollow() {
+    var au = audioEl(), box = document.querySelector(".listen");
+    var src = [].slice.call(document.querySelectorAll(".block[data-start]"));
+    if (!au || !box || !src.length || document.querySelector(".np")) return;
+    var off = parseFloat(au.getAttribute("data-offset")) || 0;
+    var opener = document.activeElement;
+    var ov = document.createElement("div");
+    ov.className = "np";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.setAttribute("aria-label", "Follow along");
+    var art = box.getAttribute("data-art");
+    ov.innerHTML =
+      '<div class="np-top">' + (art ? '<img class="np-art" alt="" src="' + art + '">' : "") +
+      '<div class="np-who"><strong></strong><span></span></div>' +
+      '<button type="button" class="np-close" aria-label="Close">&times;</button></div>' +
+      '<div class="np-lines" lang="hi"></div>' +
+      '<div class="np-bar"><time class="np-t">0:00</time>' +
+      '<input class="np-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position">' +
+      '<time class="np-d">0:00</time><div class="np-btns">' +
+      '<button type="button" class="np-back" aria-label="Back 15 seconds">&minus;15</button>' +
+      '<button type="button" class="np-pp">Play</button>' +
+      '<button type="button" class="np-fwd" aria-label="Forward 15 seconds">+15</button></div></div>';
+    ov.querySelector("strong").textContent = box.getAttribute("data-title") || "";
+    ov.querySelector(".np-who span").textContent = box.getAttribute("data-sub") || "";
+    var list = ov.querySelector(".np-lines");
+    var lines = src.map(function (b) {
+      var p = document.createElement("p");
+      p.className = "np-line";
+      p.setAttribute("data-at", b.getAttribute("data-start"));
+      var w = b.querySelector(".w");
+      p.innerHTML = w ? w.innerHTML : "";
+      list.appendChild(p);
+      return p;
+    });
+    document.body.appendChild(ov);
+    document.body.classList.add("np-open");
+
+    var seek = ov.querySelector(".np-seek"), pp = ov.querySelector(".np-pp");
+    var now = -1, hold = 0, dragging = false;
+    function sync() {
+      var t = au.currentTime - off, i = -1;
+      for (var k = 0; k < lines.length; k++) {
+        if (parseFloat(lines[k].getAttribute("data-at")) <= t) i = k; else break;
+      }
+      if (i !== now) {
+        if (now >= 0) lines[now].classList.remove("is-now");
+        now = i;
+        if (i >= 0) {
+          lines[i].classList.add("is-now");
+          if (Date.now() > hold) lines[i].scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
+      var d = isFinite(au.duration) ? au.duration : 0;
+      seek.max = Math.max(1, Math.floor(d));
+      if (!dragging) seek.value = Math.floor(au.currentTime);
+      ov.querySelector(".np-t").textContent = clock(au.currentTime);
+      ov.querySelector(".np-d").textContent = clock(d);
+      pp.textContent = au.paused ? "Play" : "Pause";
+    }
+    ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked"].forEach(function (n) {
+      au.addEventListener(n, sync);
+    });
+    /* Scrolling by hand should not be fought for a few seconds. */
+    ["wheel", "touchstart", "keydown"].forEach(function (n) {
+      list.addEventListener(n, function () { hold = Date.now() + 4000; }, { passive: true });
+    });
+    list.addEventListener("click", function (ev) {
+      var p = ev.target.closest && ev.target.closest(".np-line");
+      if (!p) return;
+      hold = 0;
+      au.currentTime = Math.max(0, parseFloat(p.getAttribute("data-at")) + off);
+      if (au.paused) au.play();
+    });
+    pp.addEventListener("click", function () { if (au.paused) au.play(); else au.pause(); });
+    ov.querySelector(".np-back").addEventListener("click", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
+    ov.querySelector(".np-fwd").addEventListener("click", function () { au.currentTime = au.currentTime + 15; });
+    seek.addEventListener("input", function () { dragging = true; ov.querySelector(".np-t").textContent = clock(seek.value); });
+    seek.addEventListener("change", function () { au.currentTime = parseFloat(seek.value); dragging = false; });
+
+    function close() {
+      ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked"].forEach(function (n) {
+        au.removeEventListener(n, sync);
+      });
+      document.removeEventListener("keydown", onkey);
+      ov.remove();
+      document.body.classList.remove("np-open");
+      if (opener && opener.focus) opener.focus();
+    }
+    function onkey(ev) { if (ev.key === "Escape") close(); }
+    document.addEventListener("keydown", onkey);
+    ov.querySelector(".np-close").addEventListener("click", close);
+    ov.querySelector(".np-close").focus();
+    sync();
+    if (au.paused) au.play();
+  }
+
+  function showFollow() {
+    var b = document.querySelector(".listen-follow");
+    if (b) b.hidden = false;
+  }
+  document.addEventListener("click", function (ev) {
+    if (ev.target.closest && ev.target.closest(".listen-follow")) openFollow();
+  });
+  showFollow();
+
+  /* The lock screen and headphone buttons, where the browser has them. */
+  document.addEventListener("play", function (ev) {
+    var au = ev.target, box = document.querySelector(".listen");
+    if (!au.classList || !au.classList.contains("listen-audio") || !box || !("mediaSession" in navigator)) return;
+    try {
+      var art = box.getAttribute("data-art");
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: box.getAttribute("data-title") || document.title,
+        artist: "Shri Devchand bhai Shah",
+        album: box.getAttribute("data-sub") || "Avlokan",
+        artwork: art ? [{ src: new URL(art, location.href).href, sizes: "780x1080", type: "image/jpeg" }] : []
+      });
+      navigator.mediaSession.setActionHandler("seekbackward", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
+      navigator.mediaSession.setActionHandler("seekforward", function () { au.currentTime += 15; });
+    } catch (err) {}
+  }, true);
+
   function play(autoplay, seconds) {
     var quiet = audioEl();
     if (quiet) quiet.pause();
@@ -3171,6 +3343,7 @@ JS = """/* Enhancement only. The page is complete without any of this.
     blocks = [].slice.call(document.querySelectorAll(".block[data-start]"));
     holder = document.querySelector(".video[data-youtube]");
     if (holder && !holder.querySelector("button.play")) addPlayButton();
+    showFollow();
     bindTranscript();
     place();
     resumeFromHash();

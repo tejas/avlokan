@@ -118,6 +118,139 @@
         playingId) stop();
   }, true);
 
+  /* ---- Follow along: the transcript as lyrics ------------------------------
+     Built from the lines already on the page. The audio element stays where
+     it is and keeps playing; this is a second face for it. A line's moment in
+     the audio is its transcript time plus data-offset. */
+  function clock(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x;
+  }
+
+  function openFollow() {
+    var au = audioEl(), box = document.querySelector(".listen");
+    var src = [].slice.call(document.querySelectorAll(".block[data-start]"));
+    if (!au || !box || !src.length || document.querySelector(".np")) return;
+    var off = parseFloat(au.getAttribute("data-offset")) || 0;
+    var opener = document.activeElement;
+    var ov = document.createElement("div");
+    ov.className = "np";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.setAttribute("aria-label", "Follow along");
+    var art = box.getAttribute("data-art");
+    ov.innerHTML =
+      '<div class="np-top">' + (art ? '<img class="np-art" alt="" src="' + art + '">' : "") +
+      '<div class="np-who"><strong></strong><span></span></div>' +
+      '<button type="button" class="np-close" aria-label="Close">&times;</button></div>' +
+      '<div class="np-lines" lang="hi"></div>' +
+      '<div class="np-bar"><time class="np-t">0:00</time>' +
+      '<input class="np-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position">' +
+      '<time class="np-d">0:00</time><div class="np-btns">' +
+      '<button type="button" class="np-back" aria-label="Back 15 seconds">&minus;15</button>' +
+      '<button type="button" class="np-pp">Play</button>' +
+      '<button type="button" class="np-fwd" aria-label="Forward 15 seconds">+15</button></div></div>';
+    ov.querySelector("strong").textContent = box.getAttribute("data-title") || "";
+    ov.querySelector(".np-who span").textContent = box.getAttribute("data-sub") || "";
+    var list = ov.querySelector(".np-lines");
+    var lines = src.map(function (b) {
+      var p = document.createElement("p");
+      p.className = "np-line";
+      p.setAttribute("data-at", b.getAttribute("data-start"));
+      var w = b.querySelector(".w");
+      p.innerHTML = w ? w.innerHTML : "";
+      list.appendChild(p);
+      return p;
+    });
+    document.body.appendChild(ov);
+    document.body.classList.add("np-open");
+
+    var seek = ov.querySelector(".np-seek"), pp = ov.querySelector(".np-pp");
+    var now = -1, hold = 0, dragging = false;
+    function sync() {
+      var t = au.currentTime - off, i = -1;
+      for (var k = 0; k < lines.length; k++) {
+        if (parseFloat(lines[k].getAttribute("data-at")) <= t) i = k; else break;
+      }
+      if (i !== now) {
+        if (now >= 0) lines[now].classList.remove("is-now");
+        now = i;
+        if (i >= 0) {
+          lines[i].classList.add("is-now");
+          if (Date.now() > hold) lines[i].scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
+      var d = isFinite(au.duration) ? au.duration : 0;
+      seek.max = Math.max(1, Math.floor(d));
+      if (!dragging) seek.value = Math.floor(au.currentTime);
+      ov.querySelector(".np-t").textContent = clock(au.currentTime);
+      ov.querySelector(".np-d").textContent = clock(d);
+      pp.textContent = au.paused ? "Play" : "Pause";
+    }
+    ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked"].forEach(function (n) {
+      au.addEventListener(n, sync);
+    });
+    /* Scrolling by hand should not be fought for a few seconds. */
+    ["wheel", "touchstart", "keydown"].forEach(function (n) {
+      list.addEventListener(n, function () { hold = Date.now() + 4000; }, { passive: true });
+    });
+    list.addEventListener("click", function (ev) {
+      var p = ev.target.closest && ev.target.closest(".np-line");
+      if (!p) return;
+      hold = 0;
+      au.currentTime = Math.max(0, parseFloat(p.getAttribute("data-at")) + off);
+      if (au.paused) au.play();
+    });
+    pp.addEventListener("click", function () { if (au.paused) au.play(); else au.pause(); });
+    ov.querySelector(".np-back").addEventListener("click", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
+    ov.querySelector(".np-fwd").addEventListener("click", function () { au.currentTime = au.currentTime + 15; });
+    seek.addEventListener("input", function () { dragging = true; ov.querySelector(".np-t").textContent = clock(seek.value); });
+    seek.addEventListener("change", function () { au.currentTime = parseFloat(seek.value); dragging = false; });
+
+    function close() {
+      ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked"].forEach(function (n) {
+        au.removeEventListener(n, sync);
+      });
+      document.removeEventListener("keydown", onkey);
+      ov.remove();
+      document.body.classList.remove("np-open");
+      if (opener && opener.focus) opener.focus();
+    }
+    function onkey(ev) { if (ev.key === "Escape") close(); }
+    document.addEventListener("keydown", onkey);
+    ov.querySelector(".np-close").addEventListener("click", close);
+    ov.querySelector(".np-close").focus();
+    sync();
+    if (au.paused) au.play();
+  }
+
+  function showFollow() {
+    var b = document.querySelector(".listen-follow");
+    if (b) b.hidden = false;
+  }
+  document.addEventListener("click", function (ev) {
+    if (ev.target.closest && ev.target.closest(".listen-follow")) openFollow();
+  });
+  showFollow();
+
+  /* The lock screen and headphone buttons, where the browser has them. */
+  document.addEventListener("play", function (ev) {
+    var au = ev.target, box = document.querySelector(".listen");
+    if (!au.classList || !au.classList.contains("listen-audio") || !box || !("mediaSession" in navigator)) return;
+    try {
+      var art = box.getAttribute("data-art");
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: box.getAttribute("data-title") || document.title,
+        artist: "Shri Devchand bhai Shah",
+        album: box.getAttribute("data-sub") || "Avlokan",
+        artwork: art ? [{ src: new URL(art, location.href).href, sizes: "780x1080", type: "image/jpeg" }] : []
+      });
+      navigator.mediaSession.setActionHandler("seekbackward", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
+      navigator.mediaSession.setActionHandler("seekforward", function () { au.currentTime += 15; });
+    } catch (err) {}
+  }, true);
+
   function play(autoplay, seconds) {
     var quiet = audioEl();
     if (quiet) quiet.pause();
@@ -283,6 +416,7 @@
     blocks = [].slice.call(document.querySelectorAll(".block[data-start]"));
     holder = document.querySelector(".video[data-youtube]");
     if (holder && !holder.querySelector("button.play")) addPlayButton();
+    showFollow();
     bindTranscript();
     place();
     resumeFromHash();
