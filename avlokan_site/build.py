@@ -976,7 +976,8 @@ def media_base() -> str:
             value = None
     value = (value or "").strip().rstrip("/")
     # https only: an http address on an https page is blocked as mixed content.
-    return value if re.match(r"https://[^/\s]+", value) else ""
+    # This machine is the exception, for looking at a build before publishing.
+    return value if re.match(r"https://[^/\s]+|http://(localhost|127\.0\.0\.1)(:\d+)?$", value) else ""
 
 
 def audio_url(base: str, key: str) -> str:
@@ -1030,7 +1031,33 @@ def load_audio(keep: bool) -> None:
             encoding="utf-8")
 
 
-def listen_section(s: dict[str, Any], timed: bool = False, depth: int = 1) -> str:
+def word_lines(s: dict[str, Any], blocks: list[dict[str, Any]]) -> list[list[int]] | None:
+    """Each transcript line's word times, [start, end, start, end, ...] in hundredths of a second, or None.
+
+    Only when the measured words are exactly the page's words, in order: a
+    highlight on the wrong word is worse than a highlighted line."""
+    job = s.get("job") or {}
+    if not blocks or not job.get("srt"):
+        return None
+    stored = read_json(Path(job["srt"]).with_name("word_times.json"), None)
+    if not isinstance(stored, dict):
+        return None
+    texts, times = stored.get("texts") or [], stored.get("words") or []
+    if len(texts) != len(times) or [w for b in blocks for w in b["text"].split()] != texts:
+        return None
+    from avlokan_app.word_clock import repaired      # needed only where the outputs are
+    steady = repaired(times)
+    if not steady:
+        return None
+    out, n = [], 0
+    for b in blocks:
+        k = len(b["text"].split())
+        out.append([round(t * 100) for w in steady[n:n + k] for t in w])
+        n += k
+    return out
+
+
+def listen_section(s: dict[str, Any], timed: bool = False, depth: int = 1, words: bool = False) -> str:
     """The "Listen (audio only)" control, or "" when there is nothing to play."""
     item = AUDIO.get(sitting_slug(s))
     url = audio_url(MEDIA_BASE, (item or {}).get("key") or "")
@@ -1048,7 +1075,9 @@ def listen_section(s: dict[str, Any], timed: bool = False, depth: int = 1) -> st
            if (IMAGES / PORTRAIT).exists() else cover(s["scripture"], depth))
     return (
         f'<div class="listen" data-title="{e(sitting_title(s))}" data-art="{e(art)}" '
-        f'data-sub="{e(pretty_date(s["date"]))}"><p class="listen-h">Listen (audio only)</p>'
+        f'data-sub="{e(pretty_date(s["date"]))}"'
+        + (f' data-words="{"../" * depth}words/{e(sitting_slug(s))}.json"' if words and follow else "")
+        + '><p class="listen-h">Listen (audio only)</p>'
         f'<audio class="listen-audio" controls preload="none" src="{e(url)}"{attr}>'
         f'<a href="{e(url)}">Download the audio</a></audio>{follow}'
         '<p class="listen-note muted">A small audio copy, for a slow connection or '
@@ -1092,7 +1121,8 @@ def about_section(s: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
-def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int = 1) -> str:
+def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int = 1,
+                   words_dir: Path | None = None) -> str:
     date, scripture = s["date"], s["scripture"]
     reference, location = shown_reference(s, s["scripture"]), s["location"]
     pub, aud, job = s["published"], s["audio"], s["job"]
@@ -1254,7 +1284,15 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
             'of it is published and none is listed in the audio archive.</p>')
 
     blocks = parse_vtt(job["vtt"]) if job else []
-    listen = listen_section(s, timed=bool(blocks), depth=depth)
+    # Written beside the pages and fetched only when "Follow along" is opened.
+    # Without the outputs (a clone), the file already published is kept.
+    has_words = False
+    if words_dir and blocks and AUDIO.get(sitting_slug(s)):
+        file, lines = words_dir / f"{sitting_slug(s)}.json", word_lines(s, blocks)
+        if lines:
+            file.write_text(json.dumps({"v": 1, "lines": lines}, separators=(",", ":")), encoding="utf-8")
+        has_words = file.exists()
+    listen = listen_section(s, timed=bool(blocks), depth=depth, words=has_words)
     if listen:
         stage.append(listen)
     passages = (job or {}).get("passages") or []
@@ -2662,34 +2700,63 @@ button.play:hover .play-mark,button.play:focus-visible .play-mark{opacity:.88}
 .listen-follow{margin-top:var(--s-3);font:inherit;padding:var(--s-2) var(--s-4);cursor:pointer;
  background:var(--c-accent);color:var(--c-accent-ink);border:1px solid var(--c-accent);border-radius:var(--radius)}
 .listen-follow[hidden]{display:none}
-/* Follow along: the transcript as lyrics, over the whole screen. */
+/* Follow along: the transcript as lyrics, over the whole screen. Always the dark
+   palette, whatever the device asks for: the words are what is lit. */
 body.np-open{overflow:hidden}
-.np{position:fixed;inset:0;z-index:100;background:var(--c-bg);color:var(--c-ink);display:flex;
- flex-direction:column;min-height:0}
-.np-top{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-bottom:var(--border)}
-.np-art{flex:none;width:3.5rem;height:3.5rem;object-fit:cover;object-position:50% 12%;border-radius:var(--radius);
- border:var(--border)}
+.np{--c-ink:#f4efe7;--c-muted:#b9ada0;--c-line:rgba(244,239,231,.16);--c-accent:#f4efe7;--c-accent-ink:#241a13;
+ --c-ring:#ddae77;--np-dim:rgba(244,239,231,.42);
+ position:fixed;inset:0;z-index:100;background:#1c140e;color:var(--c-ink);display:flex;color-scheme:dark;
+ flex-direction:column;min-height:0;overflow:hidden;isolation:isolate}
+.np-bg{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.np-bg::before{content:"";position:absolute;inset:-15%;background:var(--art) 50% 20%/cover;
+ filter:blur(70px) saturate(1.35) brightness(.3)}
+.np-top{display:flex;align-items:center;gap:var(--s-3);
+ padding:calc(var(--s-3) + env(safe-area-inset-top)) var(--s-4) var(--s-3)}
+.np-art{flex:none;width:3.25rem;height:3.25rem;object-fit:cover;object-position:50% 12%;border-radius:var(--radius)}
 .np-who{flex:1;min-width:0}
 .np-who strong,.np-who span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .np-who span{color:var(--c-muted);font-size:var(--size-sm)}
-.np button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:var(--border);
- border-radius:var(--radius);padding:var(--s-2) var(--s-3);min-width:2.75rem;min-height:2.75rem}
-.np-lines{flex:1;min-height:0;overflow-y:auto;padding:30vh var(--s-4);margin:0 auto;width:100%;
- max-width:var(--measure-prose);scroll-behavior:smooth}
-.np-line{margin:0 0 var(--s-5);font-family:var(--font-indic);line-height:1.55;
- font-size:clamp(1.3rem,4.6vw,1.9rem);opacity:.38;cursor:pointer;transition:opacity .25s}
-.np-line:hover{opacity:.6}
-.np-line.is-now{opacity:1;font-weight:600}
+.np button{font:inherit;cursor:pointer;color:inherit;background:rgba(244,239,231,.1);border:0;
+ border-radius:999px;padding:var(--s-2) var(--s-3);min-width:2.75rem;min-height:2.75rem}
+.np button:hover{background:rgba(244,239,231,.18)}
+.np-lines{flex:1;min-height:0;position:relative;overflow-y:auto;padding:0 var(--s-5);margin:0 auto;width:100%;
+ max-width:52rem;scrollbar-width:none;
+ -webkit-mask-image:linear-gradient(transparent,#000 14%,#000 80%,transparent);
+ mask-image:linear-gradient(transparent,#000 14%,#000 80%,transparent)}
+.np-lines::-webkit-scrollbar{display:none}
+/* Room for the first and last lines to reach the reading height. */
+.np-lines::before,.np-lines::after{content:"";display:block;height:45vh}
+.np-lines::before{height:26vh}
+.np-line{margin:0 0 .75em;font-family:var(--font-indic);line-height:1.6;font-weight:600;
+ font-size:clamp(1.55rem,5.6vw,2.4rem);color:var(--np-dim);cursor:pointer;
+ transform:scale(.96);transform-origin:0 50%;transition:color .35s,transform .45s}
+.np-line:hover{color:rgba(244,239,231,.55)}
+.np-line.is-now{transform:none}
+.np-line.is-now:not(.has-words){color:var(--c-ink)}
+/* A spoken word is lit; the word being spoken fills from left to right. The
+   padding keeps matras above and below the line inside the painted box. */
+.np-w{white-space:nowrap}
+.np-w.is-said{color:var(--c-ink)}
+.np-w.is-on{color:transparent;padding:.3em 0;-webkit-box-decoration-break:clone;box-decoration-break:clone;
+ background:linear-gradient(90deg,var(--c-ink) calc(var(--p,0)*1% - 6%),var(--np-dim) calc(var(--p,0)*1% + 6%));
+ -webkit-background-clip:text;background-clip:text}
+.np-here{position:absolute;left:50%;bottom:11.5rem;transform:translateX(-50%);z-index:1}
+.np .np-here{background:var(--c-ink);color:var(--c-accent-ink)}
+.np-here[hidden]{display:none}
 .np-bar{display:grid;grid-template-columns:auto 1fr auto;gap:var(--s-2) var(--s-3);align-items:center;
- padding:var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom));border-top:var(--border)}
-.np-bar input[type=range]{width:100%;min-width:0;accent-color:var(--c-accent)}
+ width:100%;max-width:52rem;margin:0 auto;padding:var(--s-3) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom))}
+.np-bar input[type=range]{width:100%;min-width:0;accent-color:var(--c-ink)}
 .np-bar time{font-variant-numeric:tabular-nums;font-size:var(--size-sm);color:var(--c-muted)}
-.np-btns{grid-column:1/-1;display:flex;justify-content:center;gap:var(--s-3)}
-.np-btns .np-pp{background:var(--c-accent);color:var(--c-accent-ink);border-color:var(--c-accent);min-width:5rem}
+.np-btns{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:var(--s-3)}
+.np-btns .np-back{grid-column:2}
+.np .np-pp{background:var(--c-ink);color:var(--c-accent-ink);min-width:6rem;font-weight:600}
+.np .np-pp:hover{background:#fff}
+.np-btns .np-speed{justify-self:end;font-variant-numeric:tabular-nums}
 @media (min-width:60rem){
-  .np-art{width:5rem;height:5rem}
+  .np-art{width:4.5rem;height:4.5rem}
 }
-@media (prefers-reduced-motion:reduce){.np-lines{scroll-behavior:auto}.np-line{transition:none}}
+@media (prefers-reduced-motion:reduce){.np-line{transition:none;transform:none}
+ .np-w.is-on{color:var(--c-ink);background:none}}
 .links{font-size:var(--size-sm)}
 .links a{margin-right:var(--s-4)}
 .transcript .note{margin:var(--s-1) 0 var(--s-4)}
@@ -3067,6 +3134,7 @@ JS = """/* Enhancement only. The page is complete without any of this.
     if (!au || !box || !src.length || document.querySelector(".np")) return;
     var off = parseFloat(au.getAttribute("data-offset")) || 0;
     var opener = document.activeElement;
+    var calm = window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches;
     var ov = document.createElement("div");
     ov.className = "np";
     ov.setAttribute("role", "dialog");
@@ -3074,89 +3142,210 @@ JS = """/* Enhancement only. The page is complete without any of this.
     ov.setAttribute("aria-label", "Follow along");
     var art = box.getAttribute("data-art");
     ov.innerHTML =
+      '<div class="np-bg" aria-hidden="true"></div>' +
       '<div class="np-top">' + (art ? '<img class="np-art" alt="" src="' + art + '">' : "") +
       '<div class="np-who"><strong></strong><span></span></div>' +
       '<button type="button" class="np-close" aria-label="Close">&times;</button></div>' +
-      '<div class="np-lines" lang="hi"></div>' +
+      '<div class="np-lines" lang="hi" tabindex="0" aria-label="Transcript"></div>' +
+      '<button type="button" class="np-here" hidden>Back to the voice</button>' +
       '<div class="np-bar"><time class="np-t">0:00</time>' +
       '<input class="np-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position">' +
       '<time class="np-d">0:00</time><div class="np-btns">' +
       '<button type="button" class="np-back" aria-label="Back 15 seconds">&minus;15</button>' +
       '<button type="button" class="np-pp">Play</button>' +
-      '<button type="button" class="np-fwd" aria-label="Forward 15 seconds">+15</button></div></div>';
+      '<button type="button" class="np-fwd" aria-label="Forward 15 seconds">+15</button>' +
+      '<button type="button" class="np-speed" aria-label="Playback speed">1&times;</button></div></div>';
+    if (art) ov.querySelector(".np-bg").style.setProperty("--art", 'url("' + new URL(art, location.href).href + '")');
     ov.querySelector("strong").textContent = box.getAttribute("data-title") || "";
     ov.querySelector(".np-who span").textContent = box.getAttribute("data-sub") || "";
     var list = ov.querySelector(".np-lines");
     var lines = src.map(function (b) {
-      var p = document.createElement("p");
+      var p = document.createElement("p"), w = b.querySelector(".w");
       p.className = "np-line";
-      p.setAttribute("data-at", b.getAttribute("data-start"));
-      var w = b.querySelector(".w");
       p.innerHTML = w ? w.innerHTML : "";
       list.appendChild(p);
-      return p;
+      return { el: p, at: parseFloat(b.getAttribute("data-start")), words: null, said: 0, on: -1 };
     });
     document.body.appendChild(ov);
     document.body.classList.add("np-open");
 
-    var seek = ov.querySelector(".np-seek"), pp = ov.querySelector(".np-pp");
-    var now = -1, hold = 0, dragging = false;
-    function sync() {
-      var t = au.currentTime - off, i = -1;
-      for (var k = 0; k < lines.length; k++) {
-        if (parseFloat(lines[k].getAttribute("data-at")) <= t) i = k; else break;
+    var seek = ov.querySelector(".np-seek"), pp = ov.querySelector(".np-pp"), here = ov.querySelector(".np-here");
+    var speed = ov.querySelector(".np-speed");
+    var now = -1, away = false, dragging = false, frame = 0, glide = 0, shut = false;
+
+    /* The last entry whose moment has come, or -1. */
+    function at(items, t, when) {
+      var lo = 0, hi = items.length;
+      while (lo < hi) { var m = (lo + hi) >> 1; if (when(items[m]) <= t) lo = m + 1; else hi = m; }
+      return lo - 1;
+    }
+    /* Bring the current line to a third of the way down. Scrolled by hand rather
+       than by scrollIntoView, which on some phones moves the page behind too. */
+    function centre(quick) {
+      if (now < 0) return;
+      var el = lines[now].el, from = list.scrollTop;
+      var to = el.offsetTop - list.clientHeight * .36 + el.offsetHeight / 2;
+      to = Math.max(0, Math.min(to, list.scrollHeight - list.clientHeight));
+      cancelAnimationFrame(glide);
+      if (quick || calm || Math.abs(to - from) > list.clientHeight * 1.5) { list.scrollTop = to; return; }
+      var t0 = null;
+      (function step(ts) {
+        if (ts && t0 === null) t0 = ts;
+        var x = ts ? Math.min(1, (ts - t0) / 520) : 0;
+        list.scrollTop = from + (to - from) * (1 - Math.pow(1 - x, 3));
+        if (x < 1) glide = requestAnimationFrame(step);
+      })();
+    }
+    function wipe(l) {
+      if (!l.words) return;
+      l.words.forEach(function (w) { w.el.className = "np-w"; w.el.style.removeProperty("--p"); });
+      l.said = 0; l.on = -1;
+    }
+    function light(l, t) {
+      var w = l.words, k = at(w, t, function (x) { return x.s; });
+      if (k !== l.on) {
+        for (var i = 0; i < w.length; i++) w[i].el.className = "np-w" + (i < k ? " is-said" : i === k ? " is-on" : "");
+        l.on = k;
       }
+      if (k >= 0) {
+        var x = w[k], p = x.e > x.s ? Math.min(1, (t - x.s) / (x.e - x.s)) : 1;
+        x.el.style.setProperty("--p", (p * 112 - 6).toFixed(1));
+      }
+    }
+    function sync() {
+      var t = au.currentTime - off, i = at(lines, t, function (l) { return l.at; });
       if (i !== now) {
-        if (now >= 0) lines[now].classList.remove("is-now");
+        if (now >= 0) { lines[now].el.classList.remove("is-now"); wipe(lines[now]); }
+        var jump = now < 0;
         now = i;
         if (i >= 0) {
-          lines[i].classList.add("is-now");
-          if (Date.now() > hold) lines[i].scrollIntoView({ block: "center", behavior: "smooth" });
+          lines[i].el.classList.add("is-now");
+          if (!away) centre(jump);
         }
       }
+      if (now >= 0 && lines[now].words) light(lines[now], t);
+      if (!dragging) {
+        var s = Math.floor(au.currentTime);
+        if (String(s) !== seek.value) seek.value = s;
+        ov.querySelector(".np-t").textContent = clock(s);
+      }
+    }
+    function state() {
       var d = isFinite(au.duration) ? au.duration : 0;
       seek.max = Math.max(1, Math.floor(d));
-      if (!dragging) seek.value = Math.floor(au.currentTime);
-      ov.querySelector(".np-t").textContent = clock(au.currentTime);
       ov.querySelector(".np-d").textContent = clock(d);
       pp.textContent = au.paused ? "Play" : "Pause";
+      speed.textContent = au.playbackRate + "\u00d7";
+      sync();
+      cancelAnimationFrame(frame);
+      if (!au.paused) frame = requestAnimationFrame(tick);
     }
-    ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked"].forEach(function (n) {
-      au.addEventListener(n, sync);
+    /* timeupdate comes four times a second, too coarse for a word. */
+    function tick() { sync(); if (!au.paused && !shut) frame = requestAnimationFrame(tick); }
+    var HEARD = ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked", "ratechange"];
+    HEARD.forEach(function (n) { au.addEventListener(n, n === "timeupdate" ? sync : state); });
+
+    /* The words' own times arrive separately, so a page that is only read never
+       fetches them. A line whose words do not match its times stays a line. */
+    var from = box.getAttribute("data-words");
+    if (from && window.fetch) {
+      fetch(from).then(function (r) { return r.ok ? r.json() : null; }).then(function (got) {
+        if (!got || shut || !got.lines || got.lines.length !== lines.length) return;
+        lines.forEach(function (l, i) {
+          var times = got.lines[i], text = l.el.textContent.split(/\\s+/).filter(Boolean);
+          if (!times || times.length !== text.length * 2) return;
+          l.el.textContent = "";
+          l.words = text.map(function (word, k) {
+            var sp = document.createElement("span");
+            sp.className = "np-w";
+            sp.textContent = word;
+            if (k) l.el.appendChild(document.createTextNode(" "));
+            l.el.appendChild(sp);
+            return { el: sp, s: times[k * 2] / 100, e: times[k * 2 + 1] / 100 };
+          });
+          l.on = -1;
+          l.el.classList.add("has-words");
+        });
+        sync();
+      }).catch(function () {});
+    }
+
+    /* Scrolling by hand is never fought: the words wait where the reader is
+       until they ask to come back or choose a line. */
+    function leave() { away = true; cancelAnimationFrame(glide); here.hidden = false; }
+    function comeBack() { away = false; here.hidden = true; centre(); }
+    list.addEventListener("wheel", leave, { passive: true });
+    list.addEventListener("touchmove", leave, { passive: true });
+    list.addEventListener("keydown", function (ev) {
+      if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/.test(ev.key)) leave();
     });
-    /* Scrolling by hand should not be fought for a few seconds. */
-    ["wheel", "touchstart", "keydown"].forEach(function (n) {
-      list.addEventListener(n, function () { hold = Date.now() + 4000; }, { passive: true });
-    });
+    here.addEventListener("click", comeBack);
     list.addEventListener("click", function (ev) {
       var p = ev.target.closest && ev.target.closest(".np-line");
       if (!p) return;
-      hold = 0;
-      au.currentTime = Math.max(0, parseFloat(p.getAttribute("data-at")) + off);
+      var l = lines.filter(function (x) { return x.el === p; })[0];
+      var w = l.words && l.words.filter(function (x) { return x.el === ev.target; })[0];
+      au.currentTime = Math.max(0, (w ? w.s : l.at) + off);
+      away = false; here.hidden = true;
+      sync(); centre();
       if (au.paused) au.play();
     });
     pp.addEventListener("click", function () { if (au.paused) au.play(); else au.pause(); });
     ov.querySelector(".np-back").addEventListener("click", function () { au.currentTime = Math.max(0, au.currentTime - 15); });
     ov.querySelector(".np-fwd").addEventListener("click", function () { au.currentTime = au.currentTime + 15; });
+    speed.addEventListener("click", function () {
+      var all = [1, 1.25, 1.5, 0.75];
+      au.playbackRate = all[(all.indexOf(au.playbackRate) + 1) % all.length];
+    });
     seek.addEventListener("input", function () { dragging = true; ov.querySelector(".np-t").textContent = clock(seek.value); });
     seek.addEventListener("change", function () { au.currentTime = parseFloat(seek.value); dragging = false; });
 
     function close() {
-      ["timeupdate", "play", "pause", "loadedmetadata", "durationchange", "seeked"].forEach(function (n) {
-        au.removeEventListener(n, sync);
-      });
+      shut = true;
+      cancelAnimationFrame(frame); cancelAnimationFrame(glide);
+      HEARD.forEach(function (n) { au.removeEventListener(n, n === "timeupdate" ? sync : state); });
       document.removeEventListener("keydown", onkey);
       ov.remove();
       document.body.classList.remove("np-open");
       if (opener && opener.focus) opener.focus();
     }
-    function onkey(ev) { if (ev.key === "Escape") close(); }
+    function onkey(ev) {
+      if (ev.key === "Escape") { close(); return; }
+      if (ev.key === " " && !(ev.target.closest && ev.target.closest("button"))) {
+        ev.preventDefault();
+        if (au.paused) au.play(); else au.pause();
+      }
+      if (ev.key === "Tab") {               /* keep the keyboard inside the view */
+        var all = [].slice.call(ov.querySelectorAll("button:not([hidden]),input,[tabindex]"));
+        var first = all[0], last = all[all.length - 1];
+        if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+        else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+      }
+    }
     document.addEventListener("keydown", onkey);
     ov.querySelector(".np-close").addEventListener("click", close);
     ov.querySelector(".np-close").focus();
-    sync();
+    state();
     if (au.paused) au.play();
   }
+
+  /* Where the audio was left, kept on this device only. */
+  var AUDIO_AT = "avlokan:audio:";
+  document.addEventListener("loadedmetadata", function (ev) {
+    var au = ev.target;
+    if (!au.classList || !au.classList.contains("listen-audio") || au.currentTime > 1) return;
+    var was = 0;
+    try { was = parseInt(localStorage.getItem(AUDIO_AT + location.pathname) || "0", 10) || 0; } catch (err) {}
+    if (was > 20 && was < au.duration - 30) au.currentTime = was;
+  }, true);
+  document.addEventListener("timeupdate", function (ev) {
+    var au = ev.target;
+    if (!au.classList || !au.classList.contains("listen-audio") || au.paused) return;
+    var s = Math.floor(au.currentTime);
+    if (s < 5 || s % 5 || au.avlokanAt === s) return;
+    au.avlokanAt = s;
+    try { localStorage.setItem(AUDIO_AT + location.pathname, String(s)); } catch (err) {}
+  }, true);
 
   function showFollow() {
     var b = document.querySelector(".listen-follow");
@@ -4311,7 +4500,7 @@ def build(out_dir: Path, outputs: Path, drafts: bool = False) -> dict[str, int]:
     UNREAD.clear()
     jobs = job_index(outputs)
 
-    for sub in ("d", "texts", "assets"):
+    for sub in ("d", "texts", "assets", "words"):
         (out_dir / sub).mkdir(parents=True, exist_ok=True)
 
     fixes = read_json(CORRECTIONS_FILE, {})
@@ -4397,7 +4586,7 @@ def build(out_dir: Path, outputs: Path, drafts: bool = False) -> dict[str, int]:
         group.sort(key=lambda s: (not s["date"], s["date"], s["part"]))
         for s in group:
             path = out_dir / "d" / f"{sitting_slug(s)}.html"
-            path.write_text(discourse_page(s, day[s["date"]]), encoding="utf-8")
+            path.write_text(discourse_page(s, day[s["date"]], words_dir=out_dir / "words"), encoding="utf-8")
             pages += 1
         (out_dir / "texts" / f"{slug(name)}.html").write_text(
             text_page(name, group), encoding="utf-8")
