@@ -344,6 +344,30 @@ IN_OWN_RIGHT: set[str] = set()
 UNREAD: Counter = Counter()
 
 
+def earlier_uploads() -> dict[str, list[dict[str, Any]]]:
+    """By video id, the earlier uploads of the sitting that video now plays.
+
+    The merge takes a replaced upload out of the index, so that it is never
+    paired as a sitting of its own, and writes it down in this file. The page
+    still links to it.
+    """
+    retired = read_json(CONFIG / "superseded_uploads.json", {})
+    out: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for vid, row in retired.items():
+        latest, seen = row["replaced_by"], {vid}
+        while latest in retired and latest not in seen:
+            seen.add(latest)
+            latest = retired[latest]["replaced_by"]
+        out[latest].append({"youtube_id": vid, "title": row.get("title", ""),
+                            "minutes": row.get("minutes") or 0, "reason": "later upload"})
+    for rows in out.values():
+        rows.sort(key=lambda r: (r["title"], r["youtube_id"]))
+    return out
+
+
+EARLIER_UPLOADS = earlier_uploads()
+
+
 def sittings(entry: dict[str, Any]) -> list[dict[str, Any]]:
     """Explode one dated index entry into one record per sitting.
 
@@ -450,7 +474,7 @@ def sittings(entry: dict[str, Any]) -> list[dict[str, Any]]:
                 "youtube_id": vid,
                 "published": pub,
                 "audio": aud,
-                "alternates": alternates.get(vid, []),
+                "alternates": alternates.get(vid, []) + EARLIER_UPLOADS.get(vid, []),
                 "series": meta.get("series") or "",
                 "series_id": meta.get("series_id") or "",
                 "part_no": sitting_part(pub, aud, meta),

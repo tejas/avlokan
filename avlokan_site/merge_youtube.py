@@ -1326,18 +1326,15 @@ def retire(index: list[dict], pending: set[str]) -> list[dict]:
             # "not yet premiered" is never retired: the upload that displaced
             # it cannot be played, so this is still the only way to hear the
             # sitting. It is retired on the run after the premiere airs.
-            # `keep_listed` is an earlier upload he wants linked under the
-            # latest one; retiring it would take the link off the page on
-            # the next run.
             if (pub.get("superseded_by")
                     and why == "later upload"
-                    and not pub.get("keep_listed")
                     and vid not in pending):
                 drop.add(i)
                 dropped.append({
                     "youtube_id": vid,
                     "date": entry["date"],
                     "title": pub.get("title", ""),
+                    "minutes": pub.get("minutes") or 0,
                     "replaced_by": pub["superseded_by"],
                     "why": ("a re-edited upload replaced it, premiering shortly"
                             if why == "replaced by a scheduled premiere"
