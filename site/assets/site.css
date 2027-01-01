@@ -202,6 +202,7 @@ nav.series .links{display:flex;justify-content:space-between;gap:var(--s-4);marg
 nav.series .next{margin-left:auto;text-align:right}
 nav.series details{margin-top:var(--s-3)}
 nav.series summary{cursor:pointer;color:var(--c-muted);font-size:var(--size-sm)}
+details.earlier summary{cursor:pointer;color:var(--c-muted);font-size:var(--size-sm);padding:var(--s-2) 0}
 nav.series ol{margin:var(--s-2) 0 0;padding-left:var(--s-5);font-size:var(--size-sm)}
 nav.series li{margin:var(--s-1) 0}
 form.find{display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;

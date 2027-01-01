@@ -1155,6 +1155,25 @@ def about_section(s: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+def tuck_earlier(stage: list[str], alts: list[dict[str, Any]]) -> None:
+    """Put the links to earlier uploads under a tap: the latest is the one to watch.
+
+    A coming re-edit is news about the page, so that note stays in the open.
+    """
+    alts = [a for a in alts if a.get("youtube_id")]
+    if not alts or any(a["reason"] == "not yet premiered" for a in alts):
+        return
+    if all(a["reason"] == "segment" for a in alts):
+        head = "Also in pieces"
+    elif len(alts) == 1:
+        head = "Earlier upload"
+    else:
+        head = f"Earlier uploads ({len(alts)})"
+    for n, part in enumerate(stage):
+        if part.startswith('<p class="links muted">') and alts[0]["youtube_id"] in part:
+            stage[n] = f'<details class="earlier"><summary>{head}</summary>{part}</details>'
+
+
 def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int = 1,
                    words_dir: Path | None = None) -> str:
     date, scripture = s["date"], s["scripture"]
@@ -1334,6 +1353,7 @@ def discourse_page(s: dict[str, Any], siblings: list[dict[str, Any]], depth: int
     # With a timed transcript the two belong together: the line being spoken is
     # highlighted, and scrolling to read it should not carry the recording off
     # the screen. Everything above stays full width.
+    tuck_earlier(stage, s.get("alternates") or [])
     about = about_section(s)
     if blocks:
         bits.append('<div class="watch">')
@@ -2565,6 +2585,7 @@ nav.series .links{display:flex;justify-content:space-between;gap:var(--s-4);marg
 nav.series .next{margin-left:auto;text-align:right}
 nav.series details{margin-top:var(--s-3)}
 nav.series summary{cursor:pointer;color:var(--c-muted);font-size:var(--size-sm)}
+details.earlier summary{cursor:pointer;color:var(--c-muted);font-size:var(--size-sm);padding:var(--s-2) 0}
 nav.series ol{margin:var(--s-2) 0 0;padding-left:var(--s-5);font-size:var(--size-sm)}
 nav.series li{margin:var(--s-1) 0}
 form.find{display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:center;
