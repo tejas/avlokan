@@ -359,7 +359,8 @@ def earlier_uploads() -> dict[str, list[dict[str, Any]]]:
             seen.add(latest)
             latest = retired[latest]["replaced_by"]
         out[latest].append({"youtube_id": vid, "title": row.get("title", ""),
-                            "minutes": row.get("minutes") or 0, "reason": "later upload"})
+                            "minutes": row.get("minutes") or 0,
+                            "reason": row.get("reason") or "later upload"})
     for rows in out.values():
         rows.sort(key=lambda r: (r["title"], r["youtube_id"]))
     return out

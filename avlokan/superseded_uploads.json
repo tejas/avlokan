@@ -118,13 +118,6 @@
   "why": "a later upload of the same sitting replaced it",
   "minutes": 45
  },
- "Haq0Ak2CR5o": {
-  "date": "2002-03-27",
-  "replaced_by": "vahFv5JtwEo",
-  "title": "Apoorva Avsar par Pravachan, Part 16, 27 Mar 2002, Chinchani Yatra",
-  "why": "a later upload of the same sitting replaced it",
-  "minutes": 47
- },
  "HusSYYrsXe4": {
   "date": "2001-01-17",
   "minutes": 51,
@@ -162,10 +155,11 @@
  },
  "J3E8hX5iPOc": {
   "date": "2002-03-27",
-  "replaced_by": "vahFv5JtwEo",
+  "replaced_by": "Haq0Ak2CR5o",
   "title": "Apoorva Avsar par Pravachan, Part 16, 27 Mar 2002, Chinchani Yatra (segment 2)",
-  "why": "a later upload of the same sitting replaced it",
-  "minutes": 42
+  "why": "one of two pieces of the whole recording of this sitting, which run to the same length together (341 s and 2501 s against 2842 s). The first piece had been standing in as the sitting's video",
+  "minutes": 42,
+  "reason": "segment"
  },
  "Lc8M6ok2AlM": {
   "date": "2001-11-09",
@@ -383,5 +377,13 @@
   "title": "Srimad Rajchandra Vachanamrut, Patrank 247 - Part 6, 29 Nov 2001",
   "why": "a later upload of the same sitting replaced it",
   "minutes": 72
+ },
+ "vahFv5JtwEo": {
+  "date": "2002-03-27",
+  "title": "Apoorva Avsar par Pravachan, Part 16, 27 Mar 2002, Chinchani Yatra (segment 1)",
+  "minutes": 6,
+  "replaced_by": "Haq0Ak2CR5o",
+  "reason": "segment",
+  "why": "one of two pieces of the whole recording of this sitting, which run to the same length together (341 s and 2501 s against 2842 s). The first piece had been standing in as the sitting's video"
  }
 }
