@@ -19118,25 +19118,29 @@
   "date": "2001-01-13",
   "published": [
    {
-    "title": "Swanubhuti Darshan 355, 1, 13 Jan 2001",
-    "minutes": 46,
-    "views": 156,
-    "uploaded": "2021-09-15",
-    "scripture": "Swanubhuti Darshan"
-   },
-   {
     "title": "Swanubhuti Darshan Q 355, part 1, 13 Jan 2001",
     "minutes": 48,
     "views": 139,
     "uploaded": "",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan 355, 1, 13 Jan 2001",
+    "minutes": 46,
+    "views": 156,
+    "uploaded": "2021-09-15",
+    "scripture": "Swanubhuti Darshan",
+    "superseded_by": "tvFHaDLANxc",
+    "superseded_reason": "later upload",
+    "sitting_of": "tvFHaDLANxc",
+    "keep_listed": true
    }
   ],
   "catalogued": [
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "obdlqhh7JqA",
+    "youtube_id": "tvFHaDLANxc",
     "location": "",
     "source": "channel listing",
     "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
@@ -19145,9 +19149,11 @@
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "tvFHaDLANxc",
+    "youtube_id": "obdlqhh7JqA",
     "location": "",
-    "source": "channel listing"
+    "source": "channel listing",
+    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
+    "series": "Swanubhuti Darshan - 1"
    }
   ],
   "processed": false,
@@ -19166,25 +19172,29 @@
   "date": "2001-01-14",
   "published": [
    {
-    "title": "Swanubhuti Darshan 355, 2, 14 Jan 2001",
-    "minutes": 53,
-    "views": 159,
-    "uploaded": "2021-09-16",
-    "scripture": "Swanubhuti Darshan"
-   },
-   {
     "title": "Swanubhuti Darshan Q 355, Part 2, 14 Jan 2001",
     "minutes": 54,
     "views": 91,
     "uploaded": "",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan 355, 2, 14 Jan 2001",
+    "minutes": 53,
+    "views": 159,
+    "uploaded": "2021-09-16",
+    "scripture": "Swanubhuti Darshan",
+    "superseded_by": "myTHMAVakgE",
+    "superseded_reason": "later upload",
+    "sitting_of": "myTHMAVakgE",
+    "keep_listed": true
    }
   ],
   "catalogued": [
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "lbBKBgThJTM",
+    "youtube_id": "myTHMAVakgE",
     "location": "",
     "source": "channel listing",
     "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
@@ -19193,9 +19203,11 @@
    {
     "scripture": "Swanubhuti Darshan",
     "reference": "",
-    "youtube_id": "myTHMAVakgE",
+    "youtube_id": "lbBKBgThJTM",
     "location": "",
-    "source": "channel listing"
+    "source": "channel listing",
+    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
+    "series": "Swanubhuti Darshan - 1"
    }
   ],
   "processed": false,
@@ -19251,6 +19263,17 @@
     "views": 128,
     "uploaded": "",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan, 512, 2, 16 Jan 2001",
+    "minutes": 43,
+    "views": 209,
+    "uploaded": "2021-09-18",
+    "scripture": "Swanubhuti Darshan",
+    "superseded_by": "FcMwAYrMYJA",
+    "superseded_reason": "later upload",
+    "sitting_of": "FcMwAYrMYJA",
+    "keep_listed": true
    }
   ],
   "catalogued": [
@@ -19259,7 +19282,18 @@
     "reference": "",
     "youtube_id": "FcMwAYrMYJA",
     "location": "",
-    "source": "channel listing"
+    "source": "channel listing",
+    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
+    "series": "Swanubhuti Darshan - 1"
+   },
+   {
+    "scripture": "Swanubhuti Darshan",
+    "reference": "",
+    "youtube_id": "2z2Asfohz2k",
+    "location": "",
+    "source": "channel listing",
+    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
+    "series": "Swanubhuti Darshan - 1"
    }
   ],
   "processed": false,
@@ -19283,6 +19317,17 @@
     "views": 177,
     "uploaded": "",
     "scripture": "Swanubhuti Darshan"
+   },
+   {
+    "title": "Swanubhuti Darshan 343, 345 17 Jan 2001",
+    "minutes": 51,
+    "views": 361,
+    "uploaded": "2021-09-19",
+    "scripture": "Swanubhuti Darshan",
+    "superseded_by": "8Zepa9FZkvM",
+    "superseded_reason": "later upload",
+    "sitting_of": "8Zepa9FZkvM",
+    "keep_listed": true
    }
   ],
   "catalogued": [
@@ -19291,7 +19336,18 @@
     "reference": "",
     "youtube_id": "8Zepa9FZkvM",
     "location": "",
-    "source": "channel listing"
+    "source": "channel listing",
+    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
+    "series": "Swanubhuti Darshan - 1"
+   },
+   {
+    "scripture": "Swanubhuti Darshan",
+    "reference": "",
+    "youtube_id": "HusSYYrsXe4",
+    "location": "",
+    "source": "channel listing",
+    "series_id": "PLQqFhvWZLM80JGrsNyT4zOF-Yi2H-CR_I",
+    "series": "Swanubhuti Darshan - 1"
    }
   ],
   "processed": false,

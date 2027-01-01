@@ -1089,6 +1089,15 @@ def about_section(s: dict[str, Any]) -> str:
     # No video, no description: chapters are times in one particular upload,
     # and an empty id would otherwise match another sitting's entry.
     item = DESCRIPTIONS.get(youtube) if youtube else None
+    if youtube and not item:
+        # A newer upload of a sitting described under the earlier one. The
+        # summary is of the same talk; the chapter times are not carried over,
+        # because a restored upload can run at a different speed.
+        for alt in s.get("alternates") or []:
+            earlier = DESCRIPTIONS.get(alt.get("youtube_id") or "")
+            if earlier:
+                item = dict(earlier, chapters=[])
+                break
     if not item or youtube in REFUSED:
         return ""
     paras = description_paragraphs(item["description"])
